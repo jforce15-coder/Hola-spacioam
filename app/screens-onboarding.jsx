@@ -200,14 +200,6 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
   };
   return (
     <Screen maxW={480}>
-      {/* discreet admin access — top-right corner */}
-      <button onClick={() => { const s = (function(){try{return localStorage.getItem("spacioam_admin_session")||""}catch(e){return ""}})(); if (s) onAdmin(s); else setShowLogin(true); }} title={t.adminLoginTitle} aria-label={t.adminLoginTitle}
-        style={{ position: "fixed", top: 16, right: 16, zIndex: 60, width: 38, height: 38, borderRadius: 11,
-          border: `1px solid ${C.grisCalido}`, background: "rgba(250,250,250,.7)", backdropFilter: "blur(20px) saturate(120%)",
-          cursor: "pointer", display: "grid", placeItems: "center", opacity: 0.5, transition: "opacity .18s " + C.ease }}
-        onMouseEnter={(e) => (e.currentTarget.style.opacity = 1)} onMouseLeave={(e) => (e.currentTarget.style.opacity = 0.5)}>
-        <Icon name="lock" size={16} color={C.tierra} />
-      </button>
       {showLogin && <AdminLogin t={t} onClose={() => setShowLogin(false)} onSuccess={(email) => { setShowLogin(false); onAdmin(email); }} />}
       {seek && <SeekReservationSheet t={t} seek={seek} code={code} onRun={runSeek} onClose={() => setSeek(null)} />}
       <TopBar t={t} onSwitchLang={onSwitchLang} />
@@ -240,6 +232,15 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
         <span style={{ flexShrink: 0, marginTop: 1 }}><Icon name="lock" size={14} color={C.taupe} /></span>
         <p style={{ fontFamily: C.sans, fontSize: 11, color: C.tierra, margin: 0, letterSpacing: "0.02em", lineHeight: 1.7, textWrap: "pretty" }}>{t.codeHelp}</p>
       </div>
+      {/* acceso discreto de administración: al final de la pantalla, en su propio lugar (en la esquina tapaba «EN» en teléfonos) */}
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
+        <button onClick={() => { const s = (function(){try{return localStorage.getItem("spacioam_admin_session")||""}catch(e){return ""}})(); if (s) onAdmin(s); else setShowLogin(true); }} title={t.adminLoginTitle} aria-label={t.adminLoginTitle}
+          className="sp-link" style={{ width: 44, height: 44, borderRadius: 12, border: "none", background: "transparent",
+            cursor: "pointer", display: "grid", placeItems: "center", opacity: 0.5, transition: "opacity .18s " + C.ease }}
+          onMouseEnter={(e) => (e.currentTarget.style.opacity = 1)} onMouseLeave={(e) => (e.currentTarget.style.opacity = 0.5)}>
+          <Icon name="lock" size={16} color={C.tierra} />
+        </button>
+      </div>
     </Screen>
   );
 }
@@ -247,12 +248,7 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
 /* ---------- STAY OVERVIEW ---------- */
 function OverviewScreen({ t, res, onStart, onExit, onSwitchLang }) {
   const nights = nightsBetween(res.checkin, res.checkout);
-  // fecha que se lee de un vistazo, en el idioma del huésped: «mié, 25 nov» / «Wed, Nov 25» (antes salía 2026-11-25)
-  const dia = (iso) => {
-    const d = new Date(String(iso || "").slice(0, 10) + "T12:00:00");
-    if (isNaN(d)) return iso || "—";
-    return d.toLocaleDateString(t.code === "en" ? "en-US" : "es-GT", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "");
-  };
+  const dia = (iso) => fechaDia(iso, t.code);   // «mié, 25 nov» / «Wed, Nov 25»
   const row = (label, value) => (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "13px 0",
       borderBottom: `1px solid ${C.beige}` }}>

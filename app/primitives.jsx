@@ -475,7 +475,7 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
         <div style={{ position: "fixed", inset: 0, zIndex: 500, background: "rgba(62,63,63,.42)", backdropFilter: "blur(4px)",
           display: "grid", placeItems: "center", padding: 20 }}
           onClick={(e) => { if (e.target === e.currentTarget) update({ showFallback: false }); }}>
-          <div style={{ width: "min(440px,94vw)", background: C.white, borderRadius: 22, padding: "clamp(24px,5vw,30px)",
+          <div style={{ width: "min(440px,100%)", background: C.white, borderRadius: 22, padding: "clamp(24px,5vw,30px)",
             boxShadow: "0 28px 80px rgba(62,63,63,.18)", animation: "rise .3s " + C.ease + " both" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 12 }}>
               <Sparkle size={13} color={C.peach} />
@@ -485,12 +485,12 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
             <p style={{ fontFamily: C.sans, fontSize: 12.5, color: C.tierra, lineHeight: 1.6, margin: "0 0 18px", letterSpacing: "0.01em" }}>{t.docFallbackBody}</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <button className="sp-btn" onClick={() => { update({ showFallback: false }); camRef.current.click(); }}
-                style={{ background: C.negro, color: C.alabaster, border: "none", borderRadius: 12, padding: "13px 16px",
+                style={{ background: C.negro, color: C.alabaster, border: "none", borderRadius: 12, padding: "13px 16px", minHeight: 44,
                   fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.04em", cursor: "pointer", fontWeight: 500, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 <Icon name="camera" size={15} color={C.alabaster} /> {t.docFallbackUpload}
               </button>
               <button className="sp-btn" onClick={() => update({ showFallback: false, manual: true, error: null, isDocument: true })}
-                style={{ background: C.white, color: C.negro, border: `1px solid ${C.grisCalido}`, borderRadius: 12, padding: "13px 16px",
+                style={{ background: C.white, color: C.negro, border: `1px solid ${C.grisCalido}`, borderRadius: 12, padding: "13px 16px", minHeight: 44,
                   fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.04em", cursor: "pointer", fontWeight: 500, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 <Icon name="edit" size={15} color={C.negro} /> {t.docFallbackManual}
               </button>

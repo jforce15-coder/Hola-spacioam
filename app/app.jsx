@@ -231,20 +231,34 @@ function App() {
     }).catch(() => {});
   }, []);
 
-  // hydrate property info (incl. house manual) from backend → localStorage, so
-  // the bento + admin panel reflect admin edits across devices.
+  /* Ficha de la propiedad (WiFi, llegada, parqueo, manual de la casa) → localStorage, para el bento.
+     Seguridad (28-nov-2026): se pide SOLO con una reserva abierta y mandando su código; sin sesión el servidor devuelve
+     únicamente la ficha de esa propiedad (completa solo cerca de las fechas de la estancia). En modo huésped lo que
+     llega REEMPLAZA lo guardado: así se borran las copias viejas con las fichas de todas las propiedades. Con sesión de
+     administrador (panel o vista previa) se mezcla, como antes: el panel hidrata su propia copia completa. */
+  const PROP_INFO_LS = "spacioam_property_info";
   const [, forcePropInfo] = useStateA(0);
+  const conSesionAdmin = () => !!(adminSession() || (window.SASesion && window.SASesion.leer && window.SASesion.leer()));
   useEffectA(() => {
-    if (!(Backend.isConnected && Backend.isConnected() && Backend.listPropertyInfo)) return;
-    Backend.listPropertyInfo().then((info) => {
-      if (!info) return;
+    // dispositivo de huésped sin reserva abierta: no se guarda ninguna ficha
+    if (!res && !conSesionAdmin()) { try { localStorage.removeItem(PROP_INFO_LS); } catch (e) {} }
+  }, []);
+  const resCode = (res && res.code) || "";
+  useEffectA(() => {
+    Backend.reservaActual = resCode;
+    if (!resCode || !(Backend.isConnected && Backend.isConnected() && Backend.listPropertyInfo)) return;
+    const huesped = !adminPreview && !conSesionAdmin();
+    let vivo = true;
+    Backend.listPropertyInfo(resCode).then((info) => {
+      if (!vivo || !info) return;
       try {
-        const cur = JSON.parse(localStorage.getItem("spacioam_property_info")) || {};
-        localStorage.setItem("spacioam_property_info", JSON.stringify({ ...cur, ...info }));
+        const cur = huesped ? {} : (JSON.parse(localStorage.getItem(PROP_INFO_LS)) || {});
+        localStorage.setItem(PROP_INFO_LS, JSON.stringify({ ...cur, ...info }));
         forcePropInfo((n) => n + 1);
       } catch (e) {}
     });
-  }, []);
+    return () => { vivo = false; };
+  }, [resCode]);
 
   // enlace firmado (#r=CODIGO&s=FIRMA&t=seccion) — el huésped entra directo a
   // su estancia, sin escribir el código. La firma se valida en el backend.

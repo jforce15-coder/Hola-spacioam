@@ -1496,10 +1496,14 @@ const Backend = {
     if (!this.isConnected()) return null;
     try { const j = await this.call("listRequests"); const l = j.requests || []; this._cacheList("reqs", l); return l; } catch (e) { return null; }
   },
-  async listPropertyInfo() {
+  /* Con sesión (panel) el servidor devuelve todas las fichas. Sin sesión (huésped) solo la de SU reserva: hay que
+     mandar el código, y dentro de la ventana de su estancia trae WiFi e instrucciones (Código.js, propInfoHuesped_). */
+  async listPropertyInfo(code) {
     if (!this.isConnected()) return null;
-    try { const j = await this.call("listPropertyInfo"); return j.info || {}; } catch (e) { return null; }
+    try { const j = await this.call("listPropertyInfo", code ? { code } : {}); return j.info || {}; } catch (e) { return null; }
   },
+  /* Código de la reserva abierta en la app del huésped: lo manda readDocument (sin sesión solo lee con un código válido). */
+  reservaActual: "",
   async listSendLog(arg) {
     if (!this.isConnected()) return null;
     const body = typeof arg === "object" && arg !== null ? arg : { limit: arg || 80 };

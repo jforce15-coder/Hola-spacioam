@@ -15,6 +15,10 @@ on:
       - "404.html"
       - "config.js"
       - ".github/registro-recepcion.js"
+      - ".github/ficha-propiedad.js"
+      - "app/**"
+      - "build/**"
+      - "index.html"
 
 jobs:
   revisar:
@@ -46,6 +50,9 @@ jobs:
       - name: Registro a recepción el día de llegada a las 8:00 y número nuevo de Baldone (dobles, sin internet)
         # 12-nov-2026: el registro le llegaba a la recepción en cuanto el huésped llenaba el formulario, a veces días antes.
         run: node .github/registro-recepcion.js apps-script
+      - name: Ficha de la propiedad solo para SU reserva, readDocument con código y sin códigos de acceso escritos a mano (dobles, sin internet)
+        # 28-nov-2026: listPropertyInfo era pública y devolvía las fichas de todas las propiedades (WiFi, cerradura, llegada).
+        run: node .github/ficha-propiedad.js apps-script
 
       - name: JSON y .clasp.json
         run: |

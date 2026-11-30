@@ -244,7 +244,7 @@ function route_(e, method) {
       case 'guestAccess':      out = appendGuestAccess_(body); break;
       case 'savePropertyInfo': out = savePropertyInfo_(body); break;
       case 'standardizeInstructions': out = standardizeInstructions_(body); break;
-      case 'listPropertyInfo': out = listPropertyInfo_(); break;
+      case 'listPropertyInfo': out = (__ses || esRobot_(body)) ? listPropertyInfo_() : propInfoHuesped_(body); break;   // sin sesión: solo la ficha de SU reserva
       case 'notifyInvoiceReady': out = notifyInvoiceReady_(body); break;
       case 'resendRegistration': out = resendRegistration_(body); break;
       case 'sendStatus':       out = sendStatus_(body); break;
@@ -269,7 +269,7 @@ function route_(e, method) {
       case 'saveAdmin':        out = saveAdmin_(body); break;
       case 'removeAdmin':      out = removeAdmin_(body); break;
       case 'adminLogin':       out = adminLogin_(body); break;
-      case 'readDocument':     out = readDocument_(body); break;
+      case 'readDocument':     out = readDocPermitido_(body, !!(__ses || esRobot_(body))) || readDocument_(body); break;   // código de reserva válido o sesión, con tope por hora
       case 'testEmail':        out = sendTestEmail_(body); break;
       case 'testWhatsApp':     out = sendTestWhatsApp_(body); break;
       case 'listSendLog':      out = listSendLog_(body); break;
@@ -500,6 +500,23 @@ function hosFetchAll_(urls, cfg) {
    difíciles pagan el modelo caro.
    Devuelve { ok:true, text, model, escalated }.
    ============================================================ */
+/* Seguridad (28-nov-2026): readDocument es pública porque la usa el huésped al subir su documento, pero cada llamada
+   gasta la llave de la IA. Sin sesión (ni robot) solo pasa con un código de reserva que existe en la hoja Reservas, y
+   como mucho READ_DOC_TOPE_ lecturas por código y por hora (una foto difícil usa hasta 3; un grupo grande, unas 30).
+   Devuelve null si puede seguir, o la respuesta de error. */
+var READ_DOC_TOPE_ = 60;
+function readDocPermitido_(body, conSesion) {
+  if (conSesion) return null;
+  var code = normCode_((body && body.code) || '');
+  if (code.length < 3) return { ok: false, error: 'code-required' };
+  var r = null; try { r = findInReservasSheet_(code); } catch (e) {}
+  if (!r || normCode_(r.code) !== code) return { ok: false, error: 'code-invalid' };
+  var cache = CacheService.getScriptCache(), k = 'rdoc_' + code + '_' + Math.floor(Date.now() / 3600000);
+  var n = Number(cache.get(k) || 0);
+  if (n >= READ_DOC_TOPE_) return { ok: false, error: 'rate-limit' };
+  cache.put(k, String(n + 1), 3700);
+  return null;
+}
 function readDocument_(body) {
   var cfg = CFG_();
   var key = cfg.ANTHROPIC_API_KEY;
@@ -1956,15 +1973,18 @@ function emailShell_(o) {
 /* Devuelve la info configurada de una propiedad (parqueo, WiFi, instrucciones)
    buscando por nombre exacto y luego sin distinguir mayúsculas/espacios. */
 function propInfoFor_(name) {
-  try {
-    var all = (listPropertyInfo_() || {}).info || {};
-    if (all[name]) return all[name];
-    var norm = String(name || '').trim().toLowerCase();
-    var keys = Object.keys(all);
-    for (var i = 0; i < keys.length; i++) {
-      if (String(keys[i]).trim().toLowerCase() === norm) return all[keys[i]];
-    }
-  } catch (e) {}
+  try { return propBuscar_((listPropertyInfo_() || {}).info || {}, name); } catch (e) {}
+  return {};
+}
+function propBuscar_(all, name) {
+  name = String(name || '');
+  if (!name || name.indexOf('__') === 0) return {};   // __manual__ / __hidden__ no son propiedades
+  if (all[name]) return all[name];
+  var norm = String(name || '').trim().toLowerCase();
+  var keys = Object.keys(all);
+  for (var i = 0; i < keys.length; i++) {
+    if (keys[i].indexOf('__') !== 0 && String(keys[i]).trim().toLowerCase() === norm) return all[keys[i]];
+  }
   return {};
 }
 
@@ -3857,6 +3877,60 @@ function listPropertyInfo_() {
     });
   }
   return { ok: true, info: info };
+}
+
+/* ── Ficha de la propiedad para el HUÉSPED (seguridad, 28-nov-2026) ─────────────────────────────────────────────
+   listPropertyInfo era pública y devolvía las fichas de TODAS las propiedades (WiFi, cerradura, instrucciones).
+   Ahora, sin sesión ni robot, responde según el código de reserva (body.code):
+   · sin código o con un código que no está en la hoja Reservas → { info: {} }.
+   · reserva cancelada o fuera de la ventana → solo los datos que no abren nada (PROP_PUBLICOS_) de SU propiedad.
+   · dentro de la ventana (desde 1 día antes del check-in hasta 1 día después del check-out, hora de Guatemala)
+     → la ficha completa de SU propiedad y el manual de la casa solo con los temas asignados a ella.
+   La respuesta va con el nombre de la propiedad de la reserva como clave (así la lee la app: info[res.propertyName]). */
+var PROP_PUBLICOS_ = ['address', 'maps', 'waze', 'photoUrl', 'propType', 'hasParking', 'parkOption', 'parkOwnership', 'parkLink', 'amenities', 'tip'];
+var PROP_VENTANA_DIAS_ = 1;
+function propInfoHuesped_(body) {
+  var code = normCode_((body && body.code) || '');
+  if (code.length < 3) return { ok: true, info: {}, nivel: 'ninguna' };
+  var r = findInReservasSheet_(code);
+  if (!r || normCode_(r.code) !== code) return { ok: true, info: {}, nivel: 'ninguna' };
+  var hoy = Utilities.formatDate(new Date(), 'America/Guatemala', 'yyyy-MM-dd');
+  return propFichaHuesped_((listPropertyInfo_() || {}).info || {}, r, hoy);
+}
+/* Suma n días a una fecha 'yyyy-MM-dd' (sin horas: no depende de la zona del servidor). */
+function ymdMas_(ymd, n) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || '')); if (!m) return '';
+  var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+function propEnVentana_(r, hoy) {
+  if (!r || /cancel|declin|denied|expired|rechaz/i.test(String(r.status || ''))) return false;
+  var desde = ymdMas_(r.checkin, -PROP_VENTANA_DIAS_), hasta = ymdMas_(r.checkout || r.checkin, PROP_VENTANA_DIAS_);
+  return !!(desde && hasta && hoy >= desde && hoy <= hasta);
+}
+/* Pura (sin hojas): la prueba .github/ficha-propiedad.js la usa directo. */
+function propFichaHuesped_(all, r, hoy) {
+  var nombre = String((r && (r.propertyName || r.apartment)) || '');
+  var ficha = propBuscar_(all, nombre);
+  if (!nombre || !Object.keys(ficha).length) return { ok: true, info: {}, nivel: 'ninguna' };
+  var info = {}, man = all.__manual__ || {}, dentro = propEnVentana_(r, hoy);
+  /* «configured»: el administrador ya armó el manual, así la app no cae a las tarjetas genéricas del edificio
+     aunque a esta propiedad no le toque ningún tema (o aún no esté en la ventana). */
+  var manual = { items: [], assign: {}, configured: !!(man.items || []).length };
+  if (!dentro) {
+    var pub = {};
+    PROP_PUBLICOS_.forEach(function (k) { if (ficha[k] !== undefined) pub[k] = ficha[k]; });
+    info[nombre] = pub;
+  } else {
+    info[nombre] = ficha;
+    var asig = man.assign || {}, nk = function (s) { return String(s || '').trim().toLowerCase(); };
+    manual.items = (man.items || []).filter(function (it) {
+      return it && (asig[it.id] || []).some(function (n) { return nk(n) === nk(nombre); });
+    });
+    manual.items.forEach(function (it) { manual.assign[it.id] = [nombre]; });
+  }
+  if (manual.configured) info.__manual__ = manual;
+  return { ok: true, info: info, nivel: dentro ? 'completa' : 'basica' };
 }
 
 /* ============================================================

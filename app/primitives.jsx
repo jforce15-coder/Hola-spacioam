@@ -332,7 +332,7 @@ Reglas:
     let resp;
     const backend = window.Backend;
     if (backend && backend.isConnected && backend.isConnected()) {
-      const json = await backend.call("readDocument", { media_type, data, prompt });
+      const json = await backend.call("readDocument", { media_type, data, prompt, code: backend.reservaActual || "" });
       resp = json && json.text || "";
     } else if (window.claude && window.claude.complete) {
       resp = await window.claude.complete({

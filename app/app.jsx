@@ -120,7 +120,7 @@ function DoneLightbox({ t, onClose }) {
     <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 420, display: "grid", placeItems: "center", padding: 22,
       background: "rgba(62,63,63,.55)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)",
       opacity: show ? 1 : 0, transition: "opacity .36s var(--ease)" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(400px,94vw)", background: "var(--surface,#fff)", borderRadius: 28,
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "min(400px,100%)", background: "var(--surface,#fff)", borderRadius: 28,
         padding: "clamp(26px,6vw,34px)", textAlign: "center", boxShadow: "0 28px 80px rgba(62,63,63,.10)",
         transform: show ? "none" : "translateY(12px)", transition: "transform .36s var(--ease)" }}>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
@@ -132,8 +132,8 @@ function DoneLightbox({ t, onClose }) {
           {t.doneTitle || (es ? "Tu registro quedó listo" : "Your registration is complete")}
         </div>
         <p style={{ fontFamily: "var(--sans)", fontSize: 13, color: "var(--fg-muted,#6F6867)", lineHeight: 1.7, letterSpacing: "0.02em", margin: "10px 0 0" }}>
-          {es ? "Ya tienes todo en Mi espacio: llegada, Wi-Fi, parqueo y la guía de la casa."
-              : "Everything is in Mi espacio now: arrival, Wi-Fi, parking and the house guide."}
+          {es ? "Ya tienes todo en Mi espacio: llegada, Wi\u2011Fi, parqueo y la guía de la casa."
+              : "Everything is in Mi espacio now: arrival, Wi\u2011Fi, parking and the house guide."}
         </p>
         <button onClick={close} className="sp-btn" style={{ marginTop: 22, background: "var(--fg,#3E3F3F)", color: "var(--bg,#FAFAFA)", border: "none",
           borderRadius: 999, padding: "13px 26px", minHeight: 44, fontFamily: "var(--sans)", fontSize: 11.5, letterSpacing: "0.14em", textTransform: "uppercase", cursor: "pointer", fontWeight: 500 }}>

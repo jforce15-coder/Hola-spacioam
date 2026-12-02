@@ -199,8 +199,8 @@ function BentoTile({ tile, t, res, nights, idx, onOpen, pulse }) {
         <div style={{ fontFamily: C.sans, fontSize: 10.5, color: subFg, lineHeight: 1.35, marginTop: 4, letterSpacing: "0.01em" }}>{info.d}</div>
         {tile.key === "checkin" && (
           <div style={{ display: "flex", gap: 20, marginTop: 16, flexWrap: "wrap" }}>
-            <HeroStat label={t.checkin} value={res.checkin} />
-            <HeroStat label={t.checkout} value={res.checkout} />
+            <HeroStat label={t.checkin} value={fechaDia(res.checkin, t.code)} />
+            <HeroStat label={t.checkout} value={fechaDia(res.checkout, t.code)} />
             <HeroStat label={t.nights} value={`${nights}`} />
           </div>
         )}
@@ -562,8 +562,8 @@ function CheckinContent({ t, res }) {
 
   return (
     <>
-      <InfoRow label={t.checkin} value={`${res.checkin} · 3:00 PM`} />
-      <InfoRow label={t.checkout} value={`${res.checkout} · 11:00 AM`} />
+      <InfoRow label={t.checkin} value={`${fechaDia(res.checkin, t.code)} · 3:00 PM`} />
+      <InfoRow label={t.checkout} value={`${fechaDia(res.checkout, t.code)} · 11:00 AM`} />
       {unit && <InfoRow label={t.ckUnit} value={unit} />}
       {floor ? <InfoRow label={t.ckFloor} value={`${floor}`} /> : null}
 

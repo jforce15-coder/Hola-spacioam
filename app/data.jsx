@@ -868,6 +868,13 @@ const todayDay = () => toDay(new Date());
 const addDays = (d, n) => { const x = toDay(d); x.setDate(x.getDate() + n); return x; };
 const isoDay = (d) => { const x = toDay(d); const m = String(x.getMonth() + 1).padStart(2, "0"); const day = String(x.getDate()).padStart(2, "0"); return `${x.getFullYear()}-${m}-${day}`; };
 const fmtDay = (iso, lang) => new Date(iso + "T12:00:00").toLocaleDateString(lang === "en" ? "en-US" : "es-GT", { day: "2-digit", month: "short" });
+/* Fecha de la estancia que se lee de un vistazo, en el idioma del huésped: «mié, 25 nov» / «Wed, Nov 25».
+   Una sola función para el resumen de la reserva, el bloque de check-in de Mi espacio y su detalle (antes: 2026-11-25). */
+const fechaDia = (iso, lang) => {
+  const d = new Date(String(iso || "").slice(0, 10) + "T12:00:00");
+  if (isNaN(d)) return iso || "—";
+  return d.toLocaleDateString(lang === "en" ? "en-US" : "es-GT", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "");
+};
 /* checkin bucket relative to today: today / tomorrow / day-after / other */
 function checkinBucket(iso) {
   const t = todayDay(), c = toDay(iso + "T12:00:00");
@@ -2341,5 +2348,5 @@ Object.assign(window, { ltDemo,
   RULES, FINES, RULES_FULL_TEXT,
   HOSPITABLE, adminSeedRecord, isAdminCode,
   ADMIN_CREDENTIALS, checkAdminLogin, loadAdmins, saveAdmins, isPrimaryAdmin, Backend, FotoLocal, HospitableAPI, HOSPITABLE_PROPERTIES,
-  toDay, todayDay, addDays, isoDay, fmtDay, checkinBucket, checkinDiff,
+  toDay, todayDay, addDays, isoDay, fmtDay, fechaDia, checkinBucket, checkinDiff,
 });

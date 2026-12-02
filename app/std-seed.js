@@ -828,7 +828,7 @@ window.SPACIO_STD_SEED = [
      "Al llegar, estaciónate un momento frente al edificio, en el área frente a los comercios.",
      "Identifícate en recepción; una vez verifiquen tu reserva, autorizarán tu ingreso.",
      "Sube al apartamento para recoger la tarjeta de acceso al parqueo, y con ella regresa a estacionar en tu espacio asignado.",
-     "Para los ascensores, ingresa el código 1003# en el panel y luego elige tu nivel; ese mismo código sirve para el ingreso de amenidades."
+     "Para los ascensores, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y luego elige tu nivel; ese mismo código sirve para el ingreso de amenidades."
     ],
     "parking": "Parqueo No. 71, sótano 3.",
     "wifiNote": "",
@@ -840,7 +840,7 @@ window.SPACIO_STD_SEED = [
      "On arrival, park briefly in front of the building, in the area facing the shops.",
      "Identify yourself at reception; once they verify your reservation, they’ll authorize your entry.",
      "Go up to the apartment to pick up the parking access card, then return and park in your assigned spot.",
-     "For the elevators, enter code 1003# on the panel and choose your floor; the same code works for accessing amenities."
+     "For the elevators, enter the building access code (sent to you through the platform) on the panel and choose your floor; the same code works for accessing amenities."
     ],
     "parking": "Parking No. 71, basement 3.",
     "wifiNote": "",
@@ -1235,7 +1235,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento B2.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1247,7 +1247,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment B2.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1267,7 +1267,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento B5.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1279,7 +1279,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment B5.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1299,7 +1299,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento B6.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1311,7 +1311,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment B6.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1331,7 +1331,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento B7.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1343,7 +1343,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment B7.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1363,7 +1363,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento C2.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1375,7 +1375,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment C2.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1395,7 +1395,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento C4.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1407,7 +1407,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment C4.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1427,7 +1427,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento C5.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1439,7 +1439,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment C5.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1459,7 +1459,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento C6.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1471,7 +1471,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment C6.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1491,7 +1491,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento C7.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1503,7 +1503,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment C7.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1523,7 +1523,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento D1.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1535,7 +1535,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment D1.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1555,7 +1555,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento D2.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1567,7 +1567,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment D2.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1587,7 +1587,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento D4.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1599,7 +1599,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment D4.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1619,7 +1619,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento D5.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1631,7 +1631,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment D5.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1651,7 +1651,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento D6.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1663,7 +1663,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment D6.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."
@@ -1683,7 +1683,7 @@ window.SPACIO_STD_SEED = [
    "es": {
     "arrivalIntro": "Tu espacio está en 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartamento D8.",
     "arrivalSteps": [
-     "Frente al acceso principal, ingresa el código 0310 en el panel y presiona el botón CALL para que autoricen tu entrada.",
+     "Frente al acceso principal, ingresa en el panel el código de ingreso del edificio (te llega por la plataforma) y presiona el botón CALL para que autoricen tu entrada.",
      "Ya autorizado, dirígete a tu apartamento.",
      "En la puerta encontrarás una caja de seguridad; ábrela con el código de acceso y retira las llaves.",
      "Abre la puerta con las llaves y comienza tu estancia."
@@ -1695,7 +1695,7 @@ window.SPACIO_STD_SEED = [
    "en": {
     "arrivalIntro": "Your space is at 4-37 6A Calle A, Colonia Landívar, Edificio Mónaco, Zona 7, Ciudad de Guatemala, apartment D8.",
     "arrivalSteps": [
-     "At the main entrance, enter code 0310 on the panel and press the CALL button so they can authorize your entry.",
+     "At the main entrance, enter the building access code (sent to you through the platform) on the panel and press the CALL button so they can authorize your entry.",
      "Once authorized, head to your apartment.",
      "At the door you’ll find a lockbox; open it with the access code and take out the keys.",
      "Open the door with the keys and begin your stay."

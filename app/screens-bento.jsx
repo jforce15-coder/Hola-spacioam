@@ -961,7 +961,7 @@ function ManualExtras({ t, res }) {
   const manual = pi.__manual__ || {};
   const mItems = manual.items || [];
   const mAssign = manual.assign || {};
-  const assignedCards = mItems.length
+  const assignedCards = (mItems.length || manual.configured)   // configured: el huésped solo recibe los temas de su propiedad
     ? mItems.filter((it) => (mAssign[it.id] || []).includes(res.propertyName)).map((it) => ({ icon: it.icon || "manual", title: it.title, intro: it.intro || "", steps: it.steps || [] }))
     : buildingCards;
   const cards = universal.concat(assignedCards);

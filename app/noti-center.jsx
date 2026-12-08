@@ -47,7 +47,7 @@
     React.useEffect(function () { try { var app = window.SA_APP || String(location.hostname.split(".")[0] || "").toLowerCase(); if (window.SANoti && /^(hola|epi|mi|docs|grow)$/.test(app)) window.SANoti.publicar(app, total || 0); } catch (_) {} }, [total]);
     return (
       <button onClick={function (e) { e.stopPropagation(); onOpen && onOpen(); }} title={total > 0 ? (total + " pendiente" + (total === 1 ? "" : "s")) : "Notificaciones"} aria-label={"Notificaciones (" + total + ")"}
-        style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 999, border: "none", background: "transparent", cursor: "pointer", flexShrink: 0, padding: 0, color: "#0088FF" }}>
+        style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, margin: -2, borderRadius: 999, border: "none", background: "transparent", cursor: "pointer", flexShrink: 0, padding: 0, color: "#0088FF" }}>
         {(function(){return React.createElement("svg",{width:23,height:23,viewBox:"0 0 24 24",fill:"none",stroke:"#0088FF",strokeWidth:1.5,strokeLinecap:"round",strokeLinejoin:"round"},
           React.createElement("path",{d:"M12 3.2L2.4 19.6a1 1 0 00.87 1.5h17.46a1 1 0 00.87-1.5L12 3.2z"}),
           React.createElement("path",{d:"M12 9v5"}),

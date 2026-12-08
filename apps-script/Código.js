@@ -527,7 +527,10 @@ function readDocument_(body) {
   var supported = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   if (supported.indexOf(mediaType) < 0 || !data) return { ok: false, error: 'invalid-image' };
 
-  var models = holaModelos_(cfg);
+  // nivel «avanzado» = el huésped tocó «Intentar de nuevo»: la misma foto, con el modelo más capaz (y el vigente de
+  // respaldo si ese no responde). Sin nivel, la lectura normal: del más barato al siguiente.
+  var avanzado = String(body.nivel || '') === 'avanzado';
+  var models = avanzado ? holaModelos_(null, HOLA_MODELO_AVANZADO_).slice(0, 1).concat(HOLA_MODELOS_VIGENTES_.slice(-1)) : holaModelos_(cfg);
 
   var lastText = '', lastModel = '', lastErr = '';
   for (var i = 0; i < models.length; i++) {
@@ -686,6 +689,9 @@ function shortMsg_(j) {
    Propiedades pueden guardar un modelo viejo: por eso la lista SIEMPRE termina con los vigentes, y un 404 pasa al
    siguiente. Cuando Anthropic retire estos, se cambian solo aquí. Check: .github/modelos-vigentes.js. */
 var HOLA_MODELOS_VIGENTES_ = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
+// «Intentar de nuevo» en un documento (Juan, 8-dic-2026): vuelve a leer la MISMA foto con un modelo más avanzado, en vez
+// de pedirle otra foto al huésped. Solo se usa en esa segunda lectura; la primera sigue con el más barato.
+var HOLA_MODELO_AVANZADO_ = 'claude-opus-5-5';
 function holaModelos_(cfg, primero) {
   var out = [];
   [primero, cfg && cfg.AI_MODEL_PRIMARY, cfg && cfg.AI_MODEL_FALLBACK].concat(HOLA_MODELOS_VIGENTES_)

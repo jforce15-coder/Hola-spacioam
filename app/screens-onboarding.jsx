@@ -156,47 +156,52 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
   //   sync = ""      → solo caché, instantáneo
   //   sync = "quick" → hoy + 5 días (~30 s)
   //   sync = "deep"  → 60 días (~2 min)
-  // Si la caché falla se abre el pop-up y el huésped decide buscar en vivo.
-  const [seek, setSeek] = useStateO(null); // { stage, running, elapsed, eta, done }
+  // Si la caché falla, la búsqueda rápida corre sola, sin pop-up ni botón (Juan, 8-dic-2026): el huésped solo ve
+  // una espera un poco más larga, con su barra. El pop-up queda para cuando esa búsqueda no la encuentra o falla.
+  const [seek, setSeek] = useStateO(null); // { stage, running, elapsed, eta, done } — el pop-up
+  const [auto, setAuto] = useStateO(null); // { elapsed, eta } — la búsqueda automática, dentro de la tarjeta
   const codeRef = React.useRef(null);
   const vencida = () => { setErr(t.expired); saSacudir(codeRef.current); };   // el código se sacude con su texto (Movimiento con sentido, regla 4)
-  const submit = (sync) => {
-    setErr(""); if (onClearLinkErr) onClearLinkErr(); setLoading(true);
-    // acceso permitido hasta 10 días después del checkout; luego, vencida.
-    const isExpired = (res) => {
-      const co = res && res.checkout ? String(res.checkout).slice(0, 10) : "";
-      if (!co) return false;
-      const limit = new Date(co + "T12:00:00").getTime() + 10 * 86400000;
-      return Date.now() > limit;
-    };
-    // demo/local codes resolve instantly; otherwise ask the backend (which
-    // re-syncs from Hospitable on a miss before giving up).
-    const local = findReservation(code);
-    if (local) { setTimeout(() => { setLoading(false); if (isExpired(local)) { vencida(); return; } onResolved(local); }, 500); return; }
-    Backend.findReservation(code, sync).then(({ reservation: res, canSync, timedOut, offline }) => {
-      setLoading(false);
-      if (!res) { setSeek({ stage: canSync || "", running: false, timedOut: timedOut, offline: offline, fails: sync ? 1 : 0 }); return; }
-      setSeek(null);
-      if (isExpired(res)) { vencida(); return; }
-      onResolved(res);
-    }).catch(() => { setLoading(false); setSeek({ stage: sync || "quick", running: false, timedOut: true, fails: 1 }); });
+  // acceso permitido hasta 10 días después del checkout; luego, vencida. Vive aquí y no dentro de submit: runSeek
+  // no la veía y, cuando la búsqueda en vivo SÍ encontraba la reserva, se caía y mostraba «Intentar de nuevo».
+  const isExpired = (res) => {
+    const co = res && res.checkout ? String(res.checkout).slice(0, 10) : "";
+    if (!co) return false;
+    const limit = new Date(co + "T12:00:00").getTime() + 10 * 86400000;
+    return Date.now() > limit;
   };
-  // dispara el sync en vivo desde el pop-up, con contador visible
-  const runSeek = (stage) => {
+  const entrar = (res) => { setSeek(null); setAuto(null); if (isExpired(res)) { vencida(); return; } onResolved(res); };
+  // búsqueda en vivo con su reloj; inline = la automática (barra en la tarjeta), si no, desde el pop-up
+  const runSeek = (stage, inline) => {
     const eta = stage === "quick" ? 30 : 120;
     const fails = (seek && seek.fails) || 0;
-    setSeek({ stage, running: true, elapsed: 0, eta, fails });
+    if (inline) { setLoading(true); setAuto({ elapsed: 0, eta }); } else setSeek({ stage, running: true, elapsed: 0, eta, fails });
     const t0 = Date.now();
     const tick = setInterval(() => {
-      setSeek((s) => (s && s.running ? { ...s, elapsed: Math.round((Date.now() - t0) / 1000) } : s));
+      const elapsed = Math.round((Date.now() - t0) / 1000);
+      if (inline) setAuto((a) => (a ? { ...a, elapsed } : a));
+      else setSeek((s) => (s && s.running ? { ...s, elapsed } : s));
     }, 1000);
+    const fallo = (extra) => { clearInterval(tick); setLoading(false); setAuto(null);
+      setSeek({ running: false, tried: stage, fails: fails + 1, ...extra }); };
     Backend.findReservation(code, stage).then(({ reservation: res, canSync, timedOut, offline }) => {
-      clearInterval(tick);
-      if (!res) { setSeek({ stage: canSync || "", running: false, tried: stage, timedOut: timedOut, offline: offline, fails: fails + 1 }); return; }
-      setSeek(null);
-      if (isExpired(res)) { vencida(); return; }
-      onResolved(res);
-    }).catch(() => { clearInterval(tick); setSeek({ stage: stage, running: false, tried: stage, timedOut: true, fails: fails + 1 }); });
+      if (!res) { fallo({ stage: canSync || "", timedOut: timedOut, offline: offline }); return; }
+      clearInterval(tick); setLoading(false);
+      entrar(res);
+    }).catch(() => fallo({ stage: stage, timedOut: true }));
+  };
+  const submit = (sync) => {
+    setErr(""); if (onClearLinkErr) onClearLinkErr(); setLoading(true);
+    // demo/local codes resolve instantly; otherwise ask the backend.
+    const local = findReservation(code);
+    if (local) { setTimeout(() => { setLoading(false); entrar(local); }, 500); return; }
+    Backend.findReservation(code, sync).then(({ reservation: res, canSync, timedOut, offline }) => {
+      if (res) { setLoading(false); entrar(res); return; }
+      // no está en la caché: la reserva suele ser reciente → la búsqueda rápida corre sola
+      if (!sync && canSync === "quick" && !timedOut && !offline) { runSeek("quick", true); return; }
+      setLoading(false);
+      setSeek({ stage: canSync || "", running: false, timedOut: timedOut, offline: offline, fails: sync ? 1 : 0 });
+    }).catch(() => { setLoading(false); setSeek({ stage: sync || "quick", running: false, timedOut: true, fails: 1 }); });
   };
   return (
     <Screen maxW={480}>
@@ -206,7 +211,7 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
       <div className="reveal"><H sub={t.reservationSub}>{t.reservationTitle}</H></div>
       <div className="reveal" style={{ animationDelay: ".08s", background: C.white, borderRadius: 22, padding: 26,
         border: `1px solid ${C.grisCalido}`, boxShadow: "0 4px 16px rgba(62,63,63,.05)" }}>
-        <input ref={codeRef} value={code} placeholder={t.reservationPh}
+        <input ref={codeRef} value={code} placeholder={t.reservationPh} readOnly={!!auto}
           onChange={(e) => { setCode(e.target.value.replace(/\s+/g, "").toUpperCase()); setErr(""); }}
           onKeyDown={(e) => e.key === "Enter" && submit("")}
           style={{ width: "100%", boxSizing: "border-box", textAlign: "center", padding: "18px 12px",
@@ -224,9 +229,19 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
         {err && <p style={{ color: C.peach, fontFamily: C.sans, fontSize: 12, marginTop: 12, textAlign: "center", letterSpacing: "0.02em" }}>{err}</p>}
         <div style={{ marginTop: 18 }}>
           <Btn full onClick={() => submit("")} disabled={loading || normCode(code).length < 3}>
-            {loading ? <><Spinner /> {t.validating}</> : t.validate}
+            {loading ? <><Spinner /> {auto ? t.seekRunningTitle : t.validating}</> : t.validate}
           </Btn>
         </div>
+        {auto && (
+          <div style={{ marginTop: 14 }} role="status" aria-live="polite">
+            <div style={{ height: 3, borderRadius: 2, background: C.beige, overflow: "hidden" }}>
+              <div style={{ height: "100%", width: Math.max(4, Math.min(96, Math.round((auto.elapsed / auto.eta) * 100))) + "%",
+                background: C.peach, transition: "width .9s linear" }} />
+            </div>
+            <p style={{ fontFamily: C.sans, fontSize: 11, color: C.tierra, textAlign: "center", margin: "10px 0 0",
+              letterSpacing: "0.02em", lineHeight: 1.6, textWrap: "pretty" }}>{t.seekAutoBody}</p>
+          </div>
+        )}
       </div>
       <div style={{ display: "flex", gap: 11, alignItems: "flex-start", marginTop: 22, padding: "0 4px" }}>
         <span style={{ flexShrink: 0, marginTop: 1 }}><Icon name="lock" size={14} color={C.taupe} /></span>

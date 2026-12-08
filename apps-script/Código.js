@@ -38,8 +38,8 @@ function CFG_() {
     // Lector de documentos: primero el modelo barato (Haiku); si no logra una
     // lectura limpia, escala al modelo preciso (Sonnet). Cambiables sin tocar
     // codigo desde Propiedades del script.
-    AI_MODEL_PRIMARY:  p.getProperty('AI_MODEL_PRIMARY')  || 'claude-3-5-haiku-latest',
-    AI_MODEL_FALLBACK: p.getProperty('AI_MODEL_FALLBACK') || 'claude-sonnet-4-5',
+    AI_MODEL_PRIMARY:  p.getProperty('AI_MODEL_PRIMARY')  || HOLA_MODELOS_VIGENTES_[0],
+    AI_MODEL_FALLBACK: p.getProperty('AI_MODEL_FALLBACK') || HOLA_MODELOS_VIGENTES_[1],
     // WhatsApp Cloud API — envío del formulario (PDF) a números individuales.
     // Se configuran desde Propiedades del script (no en código).
     WHATSAPP_TOKEN:    p.getProperty('WHATSAPP_TOKEN')    || '',
@@ -527,8 +527,7 @@ function readDocument_(body) {
   var supported = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   if (supported.indexOf(mediaType) < 0 || !data) return { ok: false, error: 'invalid-image' };
 
-  var models = [cfg.AI_MODEL_PRIMARY];
-  if (cfg.AI_MODEL_FALLBACK && cfg.AI_MODEL_FALLBACK !== cfg.AI_MODEL_PRIMARY) models.push(cfg.AI_MODEL_FALLBACK);
+  var models = holaModelos_(cfg);
 
   var lastText = '', lastModel = '', lastErr = '';
   for (var i = 0; i < models.length; i++) {
@@ -655,8 +654,7 @@ function standardizeInstructions_(body) {
     'La versión "en" es una traducción natural (no literal) de "es", con el mismo tono.'
   ].join('\n');
   var userText = 'Datos crudos de la propiedad (JSON). Reescribe SOLO con esta información:\n\n' + JSON.stringify(raw, null, 2);
-  var order = [cfg.AI_MODEL_PRIMARY, cfg.AI_MODEL_FALLBACK].filter(Boolean);
-  if (!order.length) order = ['claude-sonnet-4-5'];
+  var order = holaModelos_(cfg);
   var lastErr = '';
   for (var i = 0; i < order.length; i++) {
     var r = anthropicText_(key, order[i], system, userText);
@@ -679,7 +677,20 @@ function goodRead_(text) {
 }
 function shortMsg_(j) {
   if (!j) return '';
-  return String(j.message || j.error || (j.errors && JSON.stringify(j.errors)) || '').slice(0, 160);
+  var e = j.error && typeof j.error === 'object' ? (j.error.message || j.error.type || JSON.stringify(j.error)) : j.error;   // Anthropic: {error:{type,message}}
+  return String(j.message || e || (j.errors && JSON.stringify(j.errors)) || '').slice(0, 160);
+}
+
+/* Los modelos de IA que se prueban, en orden (8-dic-2026): el lector de documentos del registro fallaba con TODA foto
+   porque sus dos modelos (claude-3-5-haiku-latest y claude-sonnet-4-5) ya no existen y la API respondía 404. Las
+   Propiedades pueden guardar un modelo viejo: por eso la lista SIEMPRE termina con los vigentes, y un 404 pasa al
+   siguiente. Cuando Anthropic retire estos, se cambian solo aquí. Check: .github/modelos-vigentes.js. */
+var HOLA_MODELOS_VIGENTES_ = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
+function holaModelos_(cfg, primero) {
+  var out = [];
+  [primero, cfg && cfg.AI_MODEL_PRIMARY, cfg && cfg.AI_MODEL_FALLBACK].concat(HOLA_MODELOS_VIGENTES_)
+    .forEach(function (m) { m = String(m || '').trim(); if (m && out.indexOf(m) < 0) out.push(m); });
+  return out;
 }
 
 /* Mapea una reserva de Hospitable → forma de la web app.
@@ -5236,8 +5247,7 @@ function ltReadReceipt_(b) {
   var hit = cache.get('rr_' + key); if (hit) return { ok: true, text: hit, key: key };
   /* Leer un comprobante bien vale más que ahorrar: primero un modelo con buena visión (LT_AI_MODEL), luego los de siempre. */
   var prompt = LT_RECEIPT_PROMPT_(ltToday_()), models = [];
-  [PropertiesService.getScriptProperties().getProperty('LT_AI_MODEL') || 'claude-sonnet-5-5', cfg.AI_MODEL_FALLBACK, cfg.AI_MODEL_PRIMARY]
-    .forEach(function (m) { if (m && models.indexOf(m) < 0) models.push(m); });
+  models = holaModelos_(cfg, PropertiesService.getScriptProperties().getProperty('LT_AI_MODEL') || HOLA_MODELOS_VIGENTES_[1]);
   var last = '', err = '';
   for (var i = 0; i < models.length; i++) {
     var x = ltVision_(cfg.ANTHROPIC_API_KEY, models[i], prompt, mt, data); if (!x.ok) { err = x.error; continue; }

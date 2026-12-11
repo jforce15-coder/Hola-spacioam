@@ -428,7 +428,7 @@ function WifiContent({ t, res }) {
   const w = (typeof wifiForRes === "function" ? wifiForRes(res) : null) || res.wifi || { network: "Spacio AM", pass: "selfloveclub" };
   const b = typeof matchBuilding === "function" ? matchBuilding(res) : null;
   const piW = (typeof loadPropInfo === "function" ? loadPropInfo() : {})[res.propertyName] || {};
-  const stdcW = (piW.std && piW.std[es ? "es" : "en"]) || null;
+  const stdcW = ((typeof stdParaRes === "function" ? stdParaRes(piW, res.propertyName) : piW.std) || {})[es ? "es" : "en"] || null;
   const piBackups = [];
   if (piW.wifiNetBk || piW.wifiPassBk) piBackups.push({ network: piW.wifiNetBk || "", pass: piW.wifiPassBk || "" });
   if (piW.wifiNetBk2 || piW.wifiPassBk2) piBackups.push({ network: piW.wifiNetBk2 || "", pass: piW.wifiPassBk2 || "" });
@@ -507,7 +507,7 @@ function CheckinContent({ t, res }) {
   const b = typeof matchBuilding === "function" ? matchBuilding(res) : null;
   // admin overrides (Propiedades tab) take priority over building defaults
   const pi = (typeof loadPropInfo === "function" ? loadPropInfo() : {})[res.propertyName] || {};
-  const stdc = (pi.std && pi.std[es ? "es" : "en"]) || null;
+  const stdc = ((typeof stdParaRes === "function" ? stdParaRes(pi, res.propertyName) : pi.std) || {})[es ? "es" : "en"] || null;
   const addr = (pi.address != null && pi.address !== "") ? pi.address : (b && b.address);
   const arrival = (pi.arrival != null && pi.arrival !== "") ? pi.arrival : (b && b.arrival);
   const maps = (pi.maps != null && pi.maps !== "") ? pi.maps : (b && b.maps);
@@ -704,7 +704,7 @@ function ParqueoContent({ t, res }) {
   const b = typeof matchBuilding === "function" ? matchBuilding(res) : null;
   const p = b && b.parking;
   const pi = (typeof loadPropInfo === "function" ? loadPropInfo() : {})[res.propertyName] || {};
-  const stdc = (pi.std && pi.std[es ? "es" : "en"]) || null;
+  const stdc = ((typeof stdParaRes === "function" ? stdParaRes(pi, res.propertyName) : pi.std) || {})[es ? "es" : "en"] || null;
   const piPark = pi.hasParking || pi.parkNote || pi.parkNumber || pi.parkExtInfo || pi.parkLink || (stdc && stdc.parking);
   const kindLabel = { own: t.parkOwn, "pay-us": t.parkPayUs, "pay-building": t.parkPayBuilding, external: t.parkExternal, street: t.parkExternal };
   if (piPark) {

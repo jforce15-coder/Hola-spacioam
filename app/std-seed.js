@@ -1048,31 +1048,39 @@ window.SPACIO_STD_SEED = [
   "match": [
    "z14p14703"
   ],
-  "sig": "v1",
+  "sig": "v2",
   "std": {
    "es": {
-    "arrivalIntro": "Tu espacio está en Parque 14, Avenida Las Américas, Zone 14, Guatemala City., apartamento 703.",
+    "arrivalIntro": "Tu espacio está en el Edificio Parque 14, Avenida Las Américas, Zona 14, Ciudad de Guatemala: Torre A, apartamento 703, piso 7. Los códigos del locker y de la puerta te llegan en el mensaje de ingreso de la plataforma donde reservaste.",
     "arrivalSteps": [
-     "Al llegar, estaciónate frente a la entrada principal y pasa a la recepción.",
-     "Indica que tienes una reserva con Spacio AM y menciona el número de apartamento y la torre.",
-     "Recibe las tarjetas de acceso para el edificio, los ascensores y el parqueo.",
-     "Sube a tu apartamento y comienza tu estancia."
+     "Recepción solo deja pasar a quienes están registrados. Si viene alguien más contigo, mándanos por el chat la foto de su documento de identidad antes de llegar.",
+     "Si vienes en carro, estaciónate un momento frente a la entrada principal: el parqueo solo se abre con la tarjeta, que recoges adentro.",
+     "En recepción di: «Reserva de Spacio AM, Torre A, apartamento 703». Te buscan por tu nombre.",
+     "Ahí te indican tu locker, el 703. Ábrelo con el código del locker. Adentro hay 2 tarjetas: la del edificio y elevador, y la del parqueo. Revisa que estén las dos; si falta una, escríbenos antes de salir de recepción.",
+     "Con la tarjeta del parqueo entra con tu carro y baja al sótano 4: tu espacio es el #703.",
+     "Ve a la Torre A y sube en el elevador al piso 7 con la tarjeta del edificio y elevador.",
+     "En la puerta 703 toca la pantalla de la chapa: se encienden algunos números. Tócalos hasta que se encienda todo el teclado, marca tu código y toca el candado 🔒. Para cerrar desde adentro, toca el candado o gira el seguro. Si la chapa no enciende, escríbenos.",
+     "El WiFi está en la sección Wi-Fi de esta app."
     ],
-    "parking": "Parqueo No. 703, sótano 4.",
+    "parking": "1 espacio propio: sótano 4, parqueo #703. Entras con la tarjeta del parqueo que está en el locker 703. Si no está o la talanquera no abre, escríbenos antes de entrar.",
     "wifiNote": "",
-    "tip": "Al hacer check-out, deja las tarjetas en recepción."
+    "tip": "Al salir, deja las 2 tarjetas en el locker 703 (mismo código) y avísanos por el chat. Una tarjeta perdida tiene un costo de reposición de $120."
    },
    "en": {
-    "arrivalIntro": "Your space is at Parque 14, Avenida Las Américas, Zone 14, Guatemala City., apartment 703.",
+    "arrivalIntro": "Your space is in the Parque 14 building, Avenida Las Américas, Zone 14, Guatemala City: Tower A, apartment 703, 7th floor. The locker and door codes arrive in the check-in message on the platform where you booked.",
     "arrivalSteps": [
-     "On arrival, park in front of the main entrance and go to reception.",
-     "Let them know you have a reservation with Spacio AM and give your apartment number and tower.",
-     "Collect the access cards for the building, the elevators and the parking.",
-     "Go up to your apartment and begin your stay."
+     "Reception only lets in registered guests. If someone else is coming with you, send us a photo of their ID in the chat before you arrive.",
+     "If you come by car, stop for a moment in front of the main entrance: the parking gate only opens with the card, which you pick up inside.",
+     "At reception say: “Spacio AM reservation, Tower A, apartment 703”. They will look you up by your name.",
+     "They will point you to your locker, number 703. Open it with the locker code. Inside there are 2 cards: one for the building and elevator, and one for the parking. Check that both are there; if one is missing, message us before leaving reception.",
+     "With the parking card, drive in and go down to basement 4: your space is #703.",
+     "Go to Tower A and take the elevator to the 7th floor with the building and elevator card.",
+     "At door 703, touch the lock screen: a few numbers light up. Tap them until the whole keypad lights up, enter your code and tap the lock icon 🔒. To lock from inside, tap the lock icon or turn the latch. If the lock does not light up, message us.",
+     "The WiFi details are in the Wi-Fi section of this app."
     ],
-    "parking": "Parking No. 703, basement 4.",
+    "parking": "1 private space: basement 4, spot #703. You get in with the parking card that is in locker 703. If it is missing or the gate does not open, message us before driving in.",
     "wifiNote": "",
-    "tip": "At check-out, leave the cards at reception."
+    "tip": "When you leave, put both cards back in locker 703 (same code) and let us know in the chat. A lost card has a $120 replacement fee."
    }
   }
  },

@@ -273,9 +273,28 @@ function wifiForRes(res) {
   return WIFI_DEFAULT;
 }
 
+/* Estándar vigente para el huésped (pi.std[lang]). Si el repo trae una versión más nueva (sig) que la
+   guardada por el seed, o no hay nada guardado, manda la del repo sin esperar a que un admin abra
+   Propiedades; lo editado a mano (stdMeta.by distinto de "seed") se respeta. */
+function stdParaRes(pi, propertyName) {
+  pi = pi || {};
+  const guardado = pi.std || null;
+  const seed = window.SPACIO_STD_SEED;
+  if (!Array.isArray(seed)) return guardado;
+  const nk = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const key = nk(propertyName);
+  if (!key) return guardado;
+  const e = seed.find((x) => (x.match || []).some((m) => nk(m) && key.indexOf(nk(m)) !== -1));
+  if (!e || !e.std) return guardado;
+  if (!guardado) return e.std;
+  const meta = pi.stdMeta || {};
+  if (meta.by === "seed" && (meta.seedSig || "") !== (e.sig || "")) return e.std;
+  return guardado;
+}
+
 Object.assign(window, {
   CHECKIN_BUILDINGS, HOUSE_MANUAL_EXTRAS, WIFI_DEFAULT,
-  floorFromUnit, matchBuilding, unitFromRes, wifiForRes,
+  floorFromUnit, matchBuilding, unitFromRes, wifiForRes, stdParaRes,
   emergencyForRes, activitiesForRes,
 });
 

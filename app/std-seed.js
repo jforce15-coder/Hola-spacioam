@@ -1048,7 +1048,7 @@ window.SPACIO_STD_SEED = [
   "match": [
    "z14p14703"
   ],
-  "sig": "v2",
+  "sig": "v3",
   "std": {
    "es": {
     "arrivalIntro": "Tu espacio está en el Edificio Parque 14, Avenida Las Américas, Zona 14, Ciudad de Guatemala: Torre A, apartamento 703, piso 7. Los códigos del locker y de la puerta te llegan en el mensaje de ingreso de la plataforma donde reservaste.",
@@ -1059,11 +1059,16 @@ window.SPACIO_STD_SEED = [
      "Ahí te indican tu locker, el 703. Ábrelo con el código del locker. Adentro hay 2 tarjetas: la del edificio y elevador, y la del parqueo. Revisa que estén las dos; si falta una, escríbenos antes de salir de recepción.",
      "Con la tarjeta del parqueo entra con tu carro y baja al sótano 4: tu espacio es el #703.",
      "Ve a la Torre A y sube en el elevador al piso 7 con la tarjeta del edificio y elevador.",
-     "En la puerta 703 toca la pantalla de la chapa: se encienden algunos números. Tócalos hasta que se encienda todo el teclado, marca tu código y toca el candado 🔒. Para cerrar desde adentro, toca el candado o gira el seguro. Si la chapa no enciende, escríbenos.",
+     "La puerta 703 tiene una chapa Yale. Tócala y aparece una pantalla de bloqueo con 3 o 4 números iluminados al azar: esos números NO son tu código. Presiona cada uno de esos números hasta que se encienda todo el teclado. Entonces marca tu código y toca el candado 🔒. Para cerrar desde adentro, toca el candado o gira el seguro. Si la chapa no enciende, escríbenos.",
      "El WiFi está en la sección Wi-Fi de esta app."
     ],
     "parking": "1 espacio propio: sótano 4, parqueo #703. Entras con la tarjeta del parqueo que está en el locker 703. Si no está o la talanquera no abre, escríbenos antes de entrar.",
     "wifiNote": "",
+    "checkoutSteps": [
+     "Avísanos en el momento de tu salida.",
+     "Deja las 2 tarjetas (edificio y elevador, y parqueo) en el locker 703, con el mismo código. No las dejes en recepción ni dentro del apartamento.",
+     "Nuestro equipo de limpieza llega a las 11:00 a.m. para preparar el espacio."
+    ],
     "tip": "Al salir, deja las 2 tarjetas en el locker 703 (mismo código) y avísanos por el chat. Una tarjeta perdida tiene un costo de reposición de $120."
    },
    "en": {
@@ -1075,11 +1080,16 @@ window.SPACIO_STD_SEED = [
      "They will point you to your locker, number 703. Open it with the locker code. Inside there are 2 cards: one for the building and elevator, and one for the parking. Check that both are there; if one is missing, message us before leaving reception.",
      "With the parking card, drive in and go down to basement 4: your space is #703.",
      "Go to Tower A and take the elevator to the 7th floor with the building and elevator card.",
-     "At door 703, touch the lock screen: a few numbers light up. Tap them until the whole keypad lights up, enter your code and tap the lock icon 🔒. To lock from inside, tap the lock icon or turn the latch. If the lock does not light up, message us.",
+     "Door 703 has a Yale lock. Touch it and a lock screen appears with 3 or 4 numbers lit up at random: those numbers are NOT your code. Press each of those numbers until the whole keypad lights up. Then enter your code and tap the lock icon 🔒. To lock from inside, tap the lock icon or turn the latch. If the lock does not light up, message us.",
      "The WiFi details are in the Wi-Fi section of this app."
     ],
     "parking": "1 private space: basement 4, spot #703. You get in with the parking card that is in locker 703. If it is missing or the gate does not open, message us before driving in.",
     "wifiNote": "",
+    "checkoutSteps": [
+     "Let us know the moment you leave.",
+     "Leave both cards (building and elevator, and parking) in locker 703, with the same code. Do not leave them at reception or inside the apartment.",
+     "Our housekeeping team arrives at 11:00 a.m. to prepare the space."
+    ],
     "tip": "When you leave, put both cards back in locker 703 (same code) and let us know in the chat. A lost card has a $120 replacement fee."
    }
   }

@@ -625,7 +625,7 @@ function CheckinContent({ t, res }) {
       <div style={{ marginTop: 26, borderTop: `1px solid ${C.grisCalido}`, paddingTop: 22 }}>
         <div style={{ fontFamily: C.sans, fontSize: 9.5, letterSpacing: "0.16em", textTransform: "uppercase", color: C.tierra, fontWeight: 600, marginBottom: 12 }}>{t.ckCheckoutTitle}</div>
         <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 12 }}>
-          {(t.ckCheckoutSteps || []).map((s, i) => (
+          {(((stdc && Array.isArray(stdc.checkoutSteps) && stdc.checkoutSteps.length) ? stdc.checkoutSteps : t.ckCheckoutSteps) || []).map((s, i) => (
             <li key={i} style={{ display: "flex", gap: 12 }}>
               <span style={{ flexShrink: 0, width: 24, height: 24, borderRadius: "50%", background: C.peach, color: C.white, fontFamily: C.sans, fontSize: 12, fontWeight: 600, display: "grid", placeItems: "center" }}>{i + 1}</span>
               <span style={{ fontFamily: C.sans, fontSize: 13, color: C.negro, lineHeight: 1.55, letterSpacing: "0.01em", paddingTop: 2 }}>{s}</span>

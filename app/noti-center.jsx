@@ -29,24 +29,26 @@
     return { rec: rec, old: old };
   }
   function notiKey(n) { return n.id + "|" + (n.texto || "") + "|" + (n.ts != null ? n.ts : (n.cuando || "")); }
-  function notiHaceTxt(ms) {
+  /* Idioma (Hub #1528): Hola pasa es={false} cuando el huésped está en inglés; sin «es», español (las demás apps). */
+  function tx(es, a, b) { return es === false ? b : a; }
+  function notiHaceTxt(ms, es) {
     var ahora = Date.now();
     var min = Math.round((ahora - ms) / 60000);
-    if (min < 1) return "ahora";
+    if (min < 1) return tx(es, "ahora", "now");
     if (min < 60) return min + "m";
     var d = new Date(ms);
     var dias = (ahora - ms) / 86400000;
     if (dias < 1) return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
-    return d.toLocaleDateString("es-GT", { day: "numeric", month: "short" });
+    return d.toLocaleDateString(es === false ? "en-US" : "es-GT", { day: "numeric", month: "short" });
   }
-  var NOTI_TIPOS = [["accion", "Necesita tu acción", "info"], ["alerta", "Alertas importantes", "alert"]];
+  var NOTI_TIPOS = [["accion", "Necesita tu acción", "info", "Needs your action"], ["alerta", "Alertas importantes", "alert", "Important alerts"]];
 
   /* NotiBell — disparador: triángulo azul info + círculo peach del conteo. */
   function NotiBell(props) {
-    var total = props.total, onOpen = props.onOpen;
+    var total = props.total, onOpen = props.onOpen, es = props.es;
     React.useEffect(function () { try { var app = window.SA_APP || String(location.hostname.split(".")[0] || "").toLowerCase(); if (window.SANoti && /^(hola|epi|mi|docs|grow)$/.test(app)) window.SANoti.publicar(app, total || 0); } catch (_) {} }, [total]);
     return (
-      <button onClick={function (e) { e.stopPropagation(); onOpen && onOpen(); }} title={total > 0 ? (total + " pendiente" + (total === 1 ? "" : "s")) : "Notificaciones"} aria-label={"Notificaciones (" + total + ")"}
+      <button onClick={function (e) { e.stopPropagation(); onOpen && onOpen(); }} title={total > 0 ? (total + tx(es, " pendiente", " pending") + (total === 1 || es === false ? "" : "s")) : tx(es, "Notificaciones", "Notifications")} aria-label={tx(es, "Notificaciones", "Notifications") + " (" + total + ")"}
         style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, margin: -2, borderRadius: 999, border: "none", background: "transparent", cursor: "pointer", flexShrink: 0, padding: 0, color: "#0088FF" }}>
         {(function(){return React.createElement("svg",{width:23,height:23,viewBox:"0 0 24 24",fill:"none",stroke:"#0088FF",strokeWidth:1.5,strokeLinecap:"round",strokeLinejoin:"round"},
           React.createElement("path",{d:"M12 3.2L2.4 19.6a1 1 0 00.87 1.5h17.46a1 1 0 00.87-1.5L12 3.2z"}),
@@ -61,13 +63,13 @@
   function quitar(el, listo, gap) { if (window.saQuitar) window.saQuitar(el, listo, gap); else listo(); }
   /* Fila con swipe: izquierda Posponer, derecha Eliminar. */
   function NotiRow(props) {
-    var n = props.n, onOpen = props.onOpen, onDismiss = props.onDismiss, onSnooze = props.onSnooze;
+    var n = props.n, onOpen = props.onOpen, onDismiss = props.onDismiss, onSnooze = props.onSnooze, es = props.es;
     var W = "rgba(255,255,255,";
-    var cuando = n.cuando != null ? n.cuando : notiHaceTxt(n.ts);
+    var cuando = n.cuando != null ? n.cuando : notiHaceTxt(n.ts, es);
     var setRef = React.useCallback(function (el) { if (el) { requestAnimationFrame(function () { try { el.scrollLeft = 88; } catch (_) {} }); } }, []);
     return (
       <div ref={setRef} data-noti-card className="noti-swipe" style={{ display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", msOverflowStyle: "none", borderRadius: 22, gap: 8, willChange: "transform,opacity" }}>
-        <button onClick={function (e) { if (!onSnooze) return; var fila = e.currentTarget.parentNode; quitar(fila, function () { onSnooze(n); }, 8); }} style={{ flex: "0 0 80px", scrollSnapAlign: "start", border: "none", cursor: "pointer", borderRadius: 22, background: "rgba(72,72,74,.55)", color: "#fff", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", fontFamily: "Montserrat,sans-serif" }}>Posponer</button>
+        <button onClick={function (e) { if (!onSnooze) return; var fila = e.currentTarget.parentNode; quitar(fila, function () { onSnooze(n); }, 8); }} style={{ flex: "0 0 80px", scrollSnapAlign: "start", border: "none", cursor: "pointer", borderRadius: 22, background: "rgba(72,72,74,.55)", color: "#fff", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", fontFamily: "Montserrat,sans-serif" }}>{tx(es, "Posponer", "Snooze")}</button>
         <div onClick={onOpen} style={{ flex: "0 0 100%", scrollSnapAlign: "center", boxSizing: "border-box", display: "flex", alignItems: "flex-start", gap: 12, borderRadius: 22, padding: "13px 17px", cursor: "pointer", background: "rgba(72,72,74,.42)", backdropFilter: "blur(40px) saturate(180%) brightness(1.08)", WebkitBackdropFilter: "blur(40px) saturate(180%) brightness(1.08)", border: "1px solid " + W + ".14)", boxShadow: "0 8px 24px rgba(0,0,0,.18),inset 0 1px 0 " + W + ".42),inset 0 0 0 1px " + W + ".06)" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 13.5, color: W + ".98)", lineHeight: 1.4, textWrap: "pretty" }}>{n.texto}</div>
@@ -75,13 +77,13 @@
           </div>
           <div style={{ flexShrink: 0, minWidth: 34, textAlign: "right", fontSize: 10.5, color: W + ".6)", fontVariantNumeric: "tabular-nums" }}>{cuando}</div>
         </div>
-        <button onClick={function (e) { if (!onDismiss) return; var fila = e.currentTarget.parentNode; quitar(fila, function () { onDismiss(n); }, 8); }} style={{ flex: "0 0 80px", scrollSnapAlign: "end", border: "none", cursor: "pointer", borderRadius: 22, background: "rgba(192,57,43,.9)", color: "#fff", fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", fontFamily: "Montserrat,sans-serif" }}>Eliminar</button>
+        <button onClick={function (e) { if (!onDismiss) return; var fila = e.currentTarget.parentNode; quitar(fila, function () { onDismiss(n); }, 8); }} style={{ flex: "0 0 80px", scrollSnapAlign: "end", border: "none", cursor: "pointer", borderRadius: 22, background: "rgba(192,57,43,.9)", color: "#fff", fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", fontFamily: "Montserrat,sans-serif" }}>{tx(es, "Eliminar", "Delete")}</button>
       </div>
     );
   }
 
   function NotiCenter(props) {
-    var open = props.open, onClose = props.onClose, notis = props.notis, onDismiss = props.onDismiss, onSnooze = props.onSnooze;
+    var open = props.open, onClose = props.onClose, notis = props.notis, onDismiss = props.onDismiss, onSnooze = props.onSnooze, es = props.es;
     var vm = useState(false); var verMas = vm[0], setVerMas = vm[1];
     var dy = useState(0); var dragY = dy[0], setDragY = dy[1];
     var cl = useState(false); var closing = cl[0], setClosing = cl[1];
@@ -138,7 +140,7 @@
     var grupos = NOTI_TIPOS.filter(function (t) { return byTipo[t[0]] && byTipo[t[0]].length; }).map(function (t) {
       var items = byTipo[t[0]], orden = [], mapa = {};
       items.forEach(function (n) { var sub = n.subcat || "General"; if (!mapa[sub]) { mapa[sub] = []; orden.push(sub); } mapa[sub].push(n); });
-      return { key: t[0], titulo: t[1], icon: t[2], count: items.length, subs: orden.map(function (sub) { return { label: sub, items: mapa[sub] }; }) };
+      return { key: t[0], titulo: es === false ? t[3] : t[1], icon: t[2], count: items.length, subs: orden.map(function (sub) { return { label: sub, items: mapa[sub] }; }) };
     });
     var vacio = grupos.length === 0;
     var W = "rgba(255,255,255,";
@@ -150,11 +152,11 @@
           <div ref={scrollerRef} onScroll={onScroll} className="noti-swipe" style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", scrollbarWidth: "none", msOverflowStyle: "none", display: "flex", flexDirection: "column", gap: 14, padding: "0 14px" }}>
             {(vacio || modoAntiguo) && (
               <div style={{ textAlign: "center", fontSize: 10, fontWeight: 600, letterSpacing: ".16em", textTransform: "uppercase", color: W + ".72)" }}>
-                {vacio ? "Sin notificaciones. Todo al día." : "Nada nuevo en 7 días · " + sp.old.length + " pendiente" + (sp.old.length === 1 ? "" : "s") + " de antes"}
+                {vacio ? tx(es, "Sin notificaciones. Todo al día.", "No notifications. All caught up.") : tx(es, "Nada nuevo en 7 días · " + sp.old.length + " pendiente" + (sp.old.length === 1 ? "" : "s") + " de antes", "Nothing new in 7 days · " + sp.old.length + " earlier")}
               </div>
             )}
             {!modoAntiguo && sp.old.length > 0 && !verMas && (
-              <div style={{ textAlign: "center", fontSize: 10.5, color: W + ".5)", fontWeight: 500 }}>Mostrando los últimos 7 días.</div>
+              <div style={{ textAlign: "center", fontSize: 10.5, color: W + ".5)", fontWeight: 500 }}>{tx(es, "Mostrando los últimos 7 días.", "Showing the last 7 days.")}</div>
             )}
             {grupos.map(function (g) {
               return (
@@ -179,12 +181,12 @@
                           return (
                             <NotiRow key={n.id} n={n}
                               onOpen={function () { onClose && onClose(); n.abrir && n.abrir(); }}
-                              onDismiss={onDismiss} onSnooze={onSnooze} />
+                              onDismiss={onDismiss} onSnooze={onSnooze} es={es} />
                           );
                         })}
                         {resto.length > 0 && (
                           <div onClick={function () { onClose && onClose(); resto[0].abrir && resto[0].abrir(); }} style={{ cursor: "pointer", borderRadius: 22, padding: "12px 17px", background: "rgba(72,72,74,.30)", backdropFilter: "blur(30px) saturate(170%) brightness(1.06)", WebkitBackdropFilter: "blur(30px) saturate(170%) brightness(1.06)", border: "1px solid " + W + ".10)", boxShadow: "inset 0 1px 0 " + W + ".24)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                            <span style={{ fontSize: 12.5, color: W + ".82)" }}>y {resto.length} más en la lista</span>
+                            <span style={{ fontSize: 12.5, color: W + ".82)" }}>{tx(es, "y " + resto.length + " más en la lista", "and " + resto.length + " more in the list")}</span>
                             <NIcon name="chevronRight" size={16} stroke={W + ".6)"} />
                           </div>
                         )}
@@ -195,14 +197,14 @@
               );
             })}
             {!modoAntiguo && sp.old.length > 0 && (
-              <button onClick={function () { setVerMas(!verMas); }} style={{ alignSelf: "center", marginTop: 2, marginBottom: 8, border: "1px solid " + W + ".2)", cursor: "pointer", borderRadius: 999, padding: "9px 20px", background: "rgba(72,72,74,.35)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", color: W + ".92)", fontSize: 11, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", fontFamily: "Montserrat,sans-serif" }}>{verMas ? "Ver menos" : "Ver más · " + sp.old.length + " anteriores"}</button>
+              <button onClick={function () { setVerMas(!verMas); }} style={{ alignSelf: "center", marginTop: 2, marginBottom: 8, border: "1px solid " + W + ".2)", cursor: "pointer", borderRadius: 999, padding: "9px 20px", background: "rgba(72,72,74,.35)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", color: W + ".92)", fontSize: 11, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", fontFamily: "Montserrat,sans-serif" }}>{verMas ? tx(es, "Ver menos", "Show less") : tx(es, "Ver más · " + sp.old.length + " anteriores", "Show more · " + sp.old.length + " earlier")}</button>
             )}
           </div>
         </div>
         <div onTouchStart={tStart} onTouchMove={tMove} onTouchEnd={tEnd} onClick={onClose}
           style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 78, touchAction: "none", cursor: "grab", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9, paddingBottom: "env(safe-area-inset-bottom)", userSelect: "none", WebkitUserSelect: "none" }}>
           <div style={{ width: 44, height: 5, borderRadius: 999, background: W + ".55)" }}></div>
-          <span style={{ fontSize: 9, fontWeight: 600, letterSpacing: ".18em", textTransform: "uppercase", color: W + ".5)" }}>Desliza para cerrar</span>
+          <span style={{ fontSize: 9, fontWeight: 600, letterSpacing: ".18em", textTransform: "uppercase", color: W + ".5)" }}>{tx(es, "Desliza para cerrar", "Swipe to close")}</span>
         </div>
       </div>
     );

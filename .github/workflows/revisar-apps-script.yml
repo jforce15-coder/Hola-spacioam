@@ -53,6 +53,9 @@ jobs:
       - name: Ficha de la propiedad solo para SU reserva, readDocument con código y sin códigos de acceso escritos a mano (dobles, sin internet)
         # 28-nov-2026: listPropertyInfo era pública y devolvía las fichas de todas las propiedades (WiFi, cerradura, llegada).
         run: node .github/ficha-propiedad.js apps-script
+      - name: Modelos de IA vigentes, un 404 pasa al siguiente (dobles, sin internet)
+        # 8-dic-2026: el lector de documentos del registro fallaba con toda foto: sus dos modelos ya no existían (404).
+        run: node .github/modelos-vigentes.js apps-script
 
       - name: JSON y .clasp.json
         run: |

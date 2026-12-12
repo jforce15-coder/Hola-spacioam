@@ -332,7 +332,7 @@ Reglas:
     let resp;
     const backend = window.Backend;
     if (backend && backend.isConnected && backend.isConnected()) {
-      const json = await backend.call("readDocument", { media_type, data, prompt, code: backend.reservaActual || "" });
+      const json = await backend.call("readDocument", { media_type, data, prompt, code: backend.reservaActual || "", nivel: o.avanzado ? "avanzado" : "" });
       resp = json && json.text || "";
     } else if (window.claude && window.claude.complete) {
       resp = await window.claude.complete({
@@ -357,11 +357,12 @@ Reglas:
 
 /* Lectura con rescate: 1) foto tal cual · 2) si vino girada, ya derecha · 3) versión con
    sombras/reflejos atenuados. Devuelve también la foto final, ya derecha y horizontal. */
-async function readDocumentRobust(dataUrl) {
-  let img = dataUrl, res = await readDocumentAI(img);
-  if (res.rotation) { img = await rotateDataUrl(img, res.rotation); if (!res.ok) res = await readDocumentAI(img); }
+async function readDocumentRobust(dataUrl, opts) {
+  const av = opts && opts.avanzado ? { avanzado: true } : {};   // «Intentar de nuevo»: misma foto, modelo más avanzado
+  let img = dataUrl, res = await readDocumentAI(img, av);
+  if (res.rotation) { img = await rotateDataUrl(img, res.rotation); if (!res.ok) res = await readDocumentAI(img, av); }
   if (!res.ok && res.reason !== "notId") {
-    const enh = await enhanceForAI(img), r2 = await readDocumentAI(enh, { enhanced: true });
+    const enh = await enhanceForAI(img), r2 = await readDocumentAI(enh, { ...av, enhanced: true });
     if (r2.ok || r2.reason === "notId") {
       if (r2.rotation) img = await rotateDataUrl(img, r2.rotation);
       res = r2;
@@ -393,7 +394,7 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
     reader.onload = async () => {
       // comprimir ANTES de guardar: esta versión es la que se muestra, se
       // guarda en el dispositivo y se envía al backend.
-      update({ file: file.name, dataUrl: reader.result, reading: true, error: null, manual: false, name: "", id: "" });
+      update({ file: file.name, dataUrl: reader.result, reading: true, error: null, manual: false, relectura: false, name: "", id: "" });
       const small = await compressDocPhoto(reader.result);
       update({ dataUrl: small });
       setStage("read");
@@ -413,6 +414,20 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
       }
     };
     reader.readAsDataURL(file);
+  };
+  // «Intentar de nuevo» (Juan, 8-dic-2026): no pide otra foto; vuelve a leer la MISMA con un modelo más avanzado.
+  // Si tampoco así se lee, entonces sí: otra foto o escribir los datos.
+  const releer = async () => {
+    if (!d.dataUrl) { fileRef.current.click(); return; }
+    const foto = d.dataUrl, attempts = (d.attempts || 0) + 1;
+    setStage("deep");
+    update({ reading: true, error: null });
+    const res = await readDocumentRobust(foto, { avanzado: true });
+    setStage("");
+    if (res.image && res.image !== foto) update({ dataUrl: res.image });
+    if (res.ok) update({ reading: false, error: null, relectura: false, name: res.name, id: res.id, isDocument: true });
+    else update({ reading: false, error: res.reason, canManual: true, relectura: true, attempts, lastWasDocument: !!res.isDocument,
+      showFallback: attempts >= 3 && res.isDocument === true });
   };
   const showFields = d.file && !d.reading && (!d.error || d.manual);
   const pickBtn = (iconName, label, onClick, primary) => (
@@ -447,7 +462,7 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
       {(d.reading || stage) && (
         <div style={{ fontFamily: C.sans, fontSize: 12, color: C.tierra, marginTop: 14, display: "flex", alignItems: "center", gap: 11, letterSpacing: "0.02em" }}>
           {(preview || d.dataUrl) && <img src={preview || d.dataUrl} alt="" style={{ width: 64, height: 46, borderRadius: 9, objectFit: "cover", flexShrink: 0, border: `1px solid ${C.grisCalido}` }} />}
-          <Spinner color={C.taupe} /> {stage === "prep" ? (t.code === "es" ? "Preparando tu foto…" : "Preparing your photo…") : t.reading}
+          <Spinner color={C.taupe} /> {stage === "prep" ? (t.code === "es" ? "Preparando tu foto…" : "Preparing your photo…") : stage === "deep" ? t.readingDeep : t.reading}
         </div>
       )}
 
@@ -457,15 +472,15 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
             {d.dataUrl && <img src={d.dataUrl} alt="" style={{ width: 46, height: 46, borderRadius: 9, objectFit: "cover", flexShrink: 0, border: `1px solid ${C.grisCalido}` }} />}
             <div style={{ minWidth: 0 }}>
               <p style={{ fontFamily: C.sans, fontSize: 12, color: C.negro, lineHeight: 1.55, margin: 0, letterSpacing: "0.01em" }}>
-                {d.error === "notId" ? t.docNotId : ((d.attempts || 1) >= 2 ? t.docInvalid2 : t.docInvalid)}
+                {d.relectura ? t.docInvalid2 : d.error === "notId" ? t.docNotId : t.docInvalid}
               </p>
-              {d.error !== "notId" && <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, lineHeight: 1.5, margin: "7px 0 0", letterSpacing: "0.02em" }}>{t.docTips}</p>}
+              {d.relectura && <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, lineHeight: 1.5, margin: "7px 0 0", letterSpacing: "0.02em" }}>{t.docTips}</p>}
             </div>
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-            <button className="sp-btn" onClick={() => fileRef.current.click()} style={{ background: C.negro, color: C.alabaster, border: "none",
-              borderRadius: 10, padding: "9px 15px", minHeight: 44, fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", cursor: "pointer", fontWeight: 500 }}>{t.retry}</button>
-            {d.canManual && <button onClick={() => update({ manual: true, error: null, isDocument: true })} className="sp-link" style={{ background: "transparent", border: "none", minHeight: 44,
+            <button className="sp-btn" onClick={() => (d.relectura ? camRef.current.click() : releer())} style={{ background: C.negro, color: C.alabaster, border: "none",
+              borderRadius: 10, padding: "9px 15px", minHeight: 44, fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", cursor: "pointer", fontWeight: 500 }}>{d.relectura ? t.docRetake : t.retry}</button>
+            {(d.canManual || d.relectura) && <button onClick={() => update({ manual: true, error: null, isDocument: true })} className="sp-link" style={{ background: "transparent", border: "none", minHeight: 44,
               fontFamily: C.sans, fontSize: 11, color: C.tierra, cursor: "pointer", letterSpacing: "0.02em", textDecoration: "underline" }}>{t.docFallbackManual}</button>}
           </div>
         </div>
@@ -509,7 +524,6 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
           {d.manual && d.dataUrl && (
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
               <img src={d.dataUrl} alt="" style={{ width: 44, height: 44, borderRadius: 9, objectFit: "cover", border: `1px solid ${C.grisCalido}` }} />
-              <span style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, letterSpacing: "0.02em", lineHeight: 1.4 }}>{t.docPhotoKept}</span>
             </div>
           )}
           <Field label={t.fullName} value={d.name || ""} required onChange={(v) => update({ name: v })} />

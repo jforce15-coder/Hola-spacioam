@@ -72,14 +72,14 @@ function AppHeader({ t, lang, onSwitchLang, user, isAdmin, guest, connected, syn
       <div className="sa-topbar-inner">
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <button onClick={onBrand} className="sp-link" aria-label="Spacio AM"
-            style={{ background: "none", border: "none", padding: 0, cursor: onBrand ? "pointer" : "default", display: "flex", alignItems: "center", flexShrink: 0 }}>
+            style={{ background: "none", border: "none", padding: "5px 0", margin: "-5px 0", minHeight: 44, cursor: onBrand ? "pointer" : "default", display: "flex", alignItems: "center", flexShrink: 0 }}>
             <LogoMain height={34} />
           </button>
           <span aria-hidden="true" style={{ width: 1, height: 26, background: "var(--divider)", display: "inline-block", flexShrink: 0 }} />
           {/* la campana SIEMPRE está presente (el triángulo); el badge peach sólo si hay pendientes */}
           {NBell ? <NBell total={notiTotal || 0} onOpen={onNotiOpen} /> : (
             <button onClick={onNotiOpen} aria-label="Notificaciones" title={es ? "Notificaciones" : "Notifications"}
-              style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 999, border: "none", background: "transparent", cursor: "pointer", flexShrink: 0, padding: 0, color: "#0088FF" }}>
+              style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, margin: -2, borderRadius: 999, border: "none", background: "transparent", cursor: "pointer", flexShrink: 0, padding: 0, color: "#0088FF" }}>
               <svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#0088FF" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"><path d="M12 3.2L2.4 19.6a1 1 0 00.87 1.5h17.46a1 1 0 00.87-1.5L12 3.2z" /><path d="M12 9v5" /><path d="M12 17.2v.05" /></svg>
             </button>
           )}
@@ -89,9 +89,11 @@ function AppHeader({ t, lang, onSwitchLang, user, isAdmin, guest, connected, syn
           {isAdmin && <ConnectionFarol connected={connected} syncing={syncing} t={t} onClick={onFarol} />}
           {guest ? (
             <React.Fragment>
-              <Segmented size="sm" value={lang} onChange={(v) => { if (v !== lang) onSwitchLang(); }} options={[{ value: "es", label: "ES" }, { value: "en", label: "EN" }]} />
-              <button onClick={onLogout} className="sa-avatar" title={es ? "Salir" : "Log out"} aria-label={es ? "Salir" : "Log out"} style={{ background: "var(--beige-soft)" }}>
-                <Icon name="logout" size={17} color="var(--fg-muted)" />
+              {/* El dedo necesita 44 px (ESTANDARES): la píldora ES/EN se ve igual y su zona de toque crece hacia arriba y abajo
+                  (.sa-toque-44); el botón de salir mide 44 y el círculo de adentro sigue de 38. */}
+              <div className="sa-toque-44"><Segmented size="sm" value={lang} onChange={(v) => { if (v !== lang) onSwitchLang(); }} options={[{ value: "es", label: "ES" }, { value: "en", label: "EN" }]} /></div>
+              <button onClick={onLogout} className="sa-salir" title={es ? "Salir" : "Log out"} aria-label={es ? "Salir" : "Log out"}>
+                <span className="sa-avatar"><Icon name="logout" size={17} color="var(--fg-muted)" /></span>
               </button>
             </React.Fragment>
           ) : (

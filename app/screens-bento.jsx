@@ -712,8 +712,11 @@ function ParqueoContent({ t, res }) {
     // PRIORIDAD: lo registrado para ESTA propiedad manda sobre el texto estándar.
     // Antes el estándar iba primero y un apartamento con parqueo asignado veía
     // el texto genérico de renta por noche, que no le corresponde.
+    // Con «tiene parqueo» y sin número ni nota, el texto escrito para ESTA propiedad (std.parking) dice dónde está:
+    // antes se perdía y el huésped solo veía «Parqueo asignado» (Juan, 13-dic-2026: Modra 311, el parqueo 178 no salía).
+    const detalle = pi.parkNote || (!pi.parkNumber && stdc && stdc.parking) || "";
     const note = yes
-      ? [(es ? "Parqueo asignado" : "Assigned parking") + (pi.parkNumber ? ` · ${pi.parkNumber}` : ""), pi.parkNote].filter(Boolean).join("\n")
+      ? [(es ? "Parqueo asignado" : "Assigned parking") + (pi.parkNumber ? ` · ${pi.parkNumber}` : ""), detalle].filter(Boolean).join("\n")
       : (pi.parkNote || pi.parkExtInfo || (stdc && stdc.parking)
          || (es ? "Este alojamiento no cuenta con parqueo propio." : "This property has no private parking."));
     return (

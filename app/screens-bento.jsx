@@ -425,7 +425,7 @@ function MiniField({ label, value, onChange, placeholder, type, textarea }) {
 /* ---------- WIFI: network + quick-connect + troubleshoot ---------- */
 function WifiContent({ t, res }) {
   const es = t.code === "es";
-  const w = (typeof wifiForRes === "function" ? wifiForRes(res) : null) || res.wifi || { network: "Spacio AM", pass: "selfloveclub" };
+  const w = (typeof wifiForRes === "function" ? wifiForRes(res) : null) || ((res.wifi && res.wifi.network) ? res.wifi : null);
   const b = typeof matchBuilding === "function" ? matchBuilding(res) : null;
   const piW = (typeof loadPropInfo === "function" ? loadPropInfo() : {})[res.propertyName] || {};
   const stdcW = ((typeof stdParaRes === "function" ? stdParaRes(piW, res.propertyName) : piW.std) || {})[es ? "es" : "en"] || null;
@@ -436,6 +436,11 @@ function WifiContent({ t, res }) {
   const [copied, setCopied] = useStateB(false);
   const [connecting, setConnecting] = useStateB(false);
   const [trouble, setTrouble] = useStateB(false);
+
+  /* Sin red en la ficha: nada de una red de relleno; le decimos que se la mandamos. */
+  if (!w) return (
+    <p style={{ fontFamily: C.sans, fontSize: 12.5, color: C.tierra, lineHeight: 1.6, margin: "12px 0 2px", letterSpacing: "0.01em" }}>{t.wifiPending}</p>
+  );
 
   const quickConnect = () => {
     navigator.clipboard?.writeText(w.pass);

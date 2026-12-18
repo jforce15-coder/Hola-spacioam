@@ -25,7 +25,9 @@ function floorFromUnit(unit, buildingKey) {
   return null;
 }
 
-const WIFI_DEFAULT = { network: "Spacio AM", pass: "selfloveclub" };
+/* Sin WiFi en la ficha ni en el edificio: null (la tarjeta dice que se lo mandamos). Antes había una red de
+   relleno que el huésped veía como si fuera la suya y no conectaba (apartamentos nuevos, 18-dic-2026). */
+const WIFI_DEFAULT = null;
 
 /* parking: kind = "own" | "pay-us" | "pay-building" | "external" | "street"
    payUrl solo para pay-us; note para instrucciones */
@@ -261,7 +263,7 @@ function wifiForRes(res) {
     }
   } catch (e) {}
   const b = matchBuilding(res);
-  if (!b) return res.wifi || WIFI_DEFAULT;
+  if (!b) return (res.wifi && res.wifi.network) ? res.wifi : WIFI_DEFAULT;
   if (b.wifi) return b.wifi;
   if (b.wifiByLevel) {
     const unit = unitFromRes(res);

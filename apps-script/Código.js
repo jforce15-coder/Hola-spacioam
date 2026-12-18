@@ -2210,7 +2210,7 @@ function buildRegistrationPdf_(meta, f, guests) {
    ============================================================ */
 var ADMIN_WHATSAPP_ = '50256909499';
 var PROPERTY_CONTACTS_ = [
-  { match: 'centro vivo', emails: ['vestibulo.sexta.a@gmail.com'], whatsapps: [] },
+  { match: 'centro vivo', emails: ['vestibulo.sexta.a@gmail.com'], whatsapps: ['50222920434'] },
   { match: 'narama',      emails: ['naramaaproco12345@gmail.com'], whatsapps: [] },
   { match: 'modra',       emails: ['recepcionmodra@gmail.com'],    whatsapps: [] },
   { match: 'inara',       emails: [],                              whatsapps: ['50230093340'] },

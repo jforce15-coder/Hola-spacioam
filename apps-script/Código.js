@@ -104,6 +104,9 @@ var SCHEMA_ = {
     'submitted_at','code','apartment','checkin_date','guest_index','is_main',
     'full_name','id_number','doc_file_name','doc_file_url'
   ],
+  /* A qué correo puede ir la factura de una reserva (un PDF con datos fiscales). origen: firma del enlace | sesion | confirmado
+     por una persona. Solo se agrega: un formulario sin comprobar no entra aquí ni toca lo que hay. */
+  'CorreosFactura': ['at','code','email','origen'],
   'Usuarios': [
     'created_at','email','reservation_codes','password_hash','role','shared_by'
   ],
@@ -116,7 +119,7 @@ var SCHEMA_ = {
   ],
   'Sugerencias': ['at','code','apartment','property_name','text','status'],
   'Solicitudes': ['at','code','apartment','type','status','notified','admin_approved','token'],
-  'Facturas': ['at','code','apartment','checkin_date','nit','razon_social','comentario','deadline','status','factura_url'],
+  'Facturas': ['at','code','apartment','checkin_date','nit','razon_social','comentario','deadline','status','factura_url','origen'],
   'Invitados': ['at','code','apartment','guest_name','doc','id_number','entry_date','entry_time','needs_approval','status'],
   'PropiedadesInfo': ['updated_at','property_name','info_json'],
   /* Formularios reiniciados por el administrador: todo lo enviado ANTES de
@@ -145,7 +148,7 @@ function ensureSheets_() {
     var first = sh.getRange(1, 1, 1, headers.length).getValues()[0];
     var empty = first.every(function (c) { return c === '' || c == null; });
     if (empty) {
-      sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      ponerFilas_(sh.getRange(1, 1, 1, headers.length), [headers]);
       sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#3E3F3F').setFontColor('#FAFAFA');
       sh.setFrozenRows(1);
     } else {
@@ -231,7 +234,7 @@ function route_(e, method) {
                                  ? { ok: true, image: driveFileDataUrl_(body.fileId || '') } : { ok: false, error: 'forbidden' }; break;
       case 'listStations':     out = { ok: true, stations: listStations_() }; break;
       case 'saveStation':      out = saveStation_(body); break;
-      case 'submitForm':       out = submitForm_(body); break;
+      case 'submitForm':       out = submitForm_(body, __ses); break;
       case 'createAccount':    out = createAccount_(body); break;
       case 'login':            out = login_(body); break;
       case 'suggestion':       out = appendSimple_('Sugerencias', [nowISO_(), body.code||'', body.apartment||'', body.propertyName||'', body.text||'', 'nuevo']); break;
@@ -240,12 +243,12 @@ function route_(e, method) {
       case 'flexAvailability': out = flexAvailability_(body); break;
       case 'listingAmenities': out = listingAmenities_(body); break;
       case 'listingPhoto':     out = listingPhoto_(body); break;
-      case 'invoiceRequest':   out = appendInvoice_(body); break;
+      case 'invoiceRequest':   out = appendInvoice_(body, __ses); break;
       case 'guestAccess':      out = appendGuestAccess_(body); break;
       case 'savePropertyInfo': out = savePropertyInfo_(body); break;
       case 'standardizeInstructions': out = standardizeInstructions_(body); break;
       case 'listPropertyInfo': out = (__ses || esRobot_(body)) ? listPropertyInfo_() : propInfoHuesped_(body); break;   // sin sesión: solo la ficha de SU reserva
-      case 'notifyInvoiceReady': out = notifyInvoiceReady_(body); break;
+      case 'notifyInvoiceReady': out = notifyInvoiceReady_(body, __ses); break;
       case 'resendRegistration': out = resendRegistration_(body); break;
       case 'sendStatus':       out = sendStatus_(body); break;
       case 'regPdfRobot':      out = regPdfRobot_(body); break;
@@ -279,16 +282,16 @@ function route_(e, method) {
       case 'listIncidents':    out = listIncidents_(); break;
       case 'resolveIncident':  out = resolveIncident_(body); break;
       case 'adminAlerts':      out = adminAlerts_(); break;
-      case 'guestLink':        out = guestLink_(body, !!(__ses || esRobot_(body))); break;
+      case 'guestLink':        out = guestLink_(body, __ses); break;
       case 'acortar':          out = acortarEnlace_(body, __ses); break;   // enlaces cortos (#488 T3, enlaces.js): con sesión o robot
       case 'enlace':           out = abrirEnlace_(body.codigo); break;     // pública: la usa 404.html
       case 'openLink':         out = openLink_(body); break;
-      case 'listInvoices':     out = { ok: true, invoices: listInvoices_(), fx: fxRate_() }; break;
+      case 'listInvoices':     out = { ok: true, invoices: listInvoices_(), fx: felFx_() }; break;
       case 'seguimientoAll':   out = seguimientoAll_(); break;
       case 'fxRate':           out = { ok: true, fx: fxRate_() }; break;
       case 'purgeAlerts':      out = purgeAlerts_(body); break;
-      case 'resolveInvoice':   out = resolveInvoice_(body); break;
-      default:                 out = (/^lt[A-Z]/.test(action) && ltRoute_(action, body)) || { ok: false, error: 'unknown action: ' + action };
+      case 'resolveInvoice':   out = resolveInvoice_(body, __ses); break;
+      default:                 out = (/^lt[A-Z]/.test(action) && ltRoute_(action, body)) || (/^fel[A-Z]/.test(action) && felRuta_(action, body, __ses)) || { ok: false, error: 'unknown action: ' + action };
     }
   } catch (err) {
     out = { ok: false, error: String(err && err.message || err) };
@@ -926,10 +929,10 @@ function syncReservasSheet_(list) {
     // solo las filas que cambiaron, y NUNCA la columna K (status_form): así un sync no revierte un formulario recién completado
     Object.keys(changed).forEach(function (i) {
       var r = existing[i], n = +i + 2;
-      sh.getRange(n, 1, 1, 10).setValues([r.slice(0, 10)]);
-      sh.getRange(n, 12, 1, headers.length - 11).setValues([r.slice(11)]);
+      ponerFilas_(sh.getRange(n, 1, 1, 10), [r.slice(0, 10)]);
+      ponerFilas_(sh.getRange(n, 12, 1, headers.length - 11), [r.slice(11)]);
     });
-    if (adds.length) sh.getRange(existing.length + 2, 1, adds.length, headers.length).setValues(adds);
+    if (adds.length) ponerFilas_(sh.getRange(existing.length + 2, 1, adds.length, headers.length), adds);
     SpreadsheetApp.flush();
     try { snapshotWriteRows_(existing.concat(adds)); } catch (se) {}
     return { added: adds.length, updated: Object.keys(changed).length };
@@ -1096,6 +1099,7 @@ function quickSync() {
   try { regRecepcionEnviar_(); } catch (e) { console.error('regRecepcionEnviar_: ' + e); }
   try { baldoneRecepcionCorregir_(); } catch (e) { console.error('baldoneRecepcionCorregir_: ' + e); }
   try { juanRecepcionQuitar_(); } catch (e) { console.error('juanRecepcionQuitar_: ' + e); }
+  try { if (typeof felPasada_ === 'function') felPasada_(); } catch (e) { console.error('felPasada_: ' + e); }   // facturas automáticas (facturasfel.js): apagado de fábrica
 }
 /* Ejecútalo UNA vez desde el editor: deja el sync rápido cada 10 min y el completo a las 5 a.m. y 3 p.m. */
 function installSyncTriggers() {
@@ -1210,10 +1214,10 @@ function readRegistrationSnapshot_(code) {
 function writeRegistrationSnapshot_(code, record) {
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID);
   var sh = ss.getSheetByName('Registros') || ss.insertSheet('Registros');
-  if (sh.getLastRow() === 0) sh.appendRow(SCHEMA_['Registros']);
+  if (sh.getLastRow() === 0) agregarFila_(sh, SCHEMA_['Registros']);
   var json = JSON.stringify(record);
   if (json.length > 45000) return;       // no cabe en una celda: se deja el escaneo
-  sh.appendRow([nowISO_(), code, json]);
+  agregarFila_(sh, [nowISO_(), code, json]);
 }
 
 function getRegistrationScan_(code) {
@@ -1303,7 +1307,7 @@ function ensureSyncTriggers_() {
    4 · SUBMIT FORM — guarda el registro completo
    (Formularios + Huespedes) y sube documentos a Drive.
    ============================================================ */
-function submitForm_(body) {
+function submitForm_(body, ses) {
   var f = body.form || {};
   var meta = body.reservation || {};
   var guests = f.guests || [];
@@ -1319,6 +1323,9 @@ function submitForm_(body) {
     saveError = String(e && e.message || e);
     logSend_('guardado', meta, '', false, 'Error al guardar en Sheets/Drive: ' + saveError);
   }
+
+  // el correo de un registro comprobado, para su factura: aparte de Formularios, donde otro envío puede reemplazar al anterior
+  try { correoAnotar_(code, (f.contact && f.contact.email) || booker.email, origenDe_(body.sig, code, ses)); } catch (e) { console.error('correo del registro: ' + e); }
 
   // 1b) hora de inicio / envío y quién lo finalizó
   try {
@@ -1379,7 +1386,7 @@ function regRecepcionEsHora_(checkin) {
 }
 function hojaRegRecepcion_() {
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID), sh = ss.getSheetByName('RecepcionProgramada');
-  if (!sh) { sh = ss.insertSheet('RecepcionProgramada'); sh.appendRow(REG_RECEP_CAB_); }
+  if (!sh) { sh = ss.insertSheet('RecepcionProgramada'); agregarFila_(sh, REG_RECEP_CAB_); }
   return sh;
 }
 function regRecepcionFila_(sh, code) {
@@ -1395,8 +1402,8 @@ function regRecepcionProgramarSiToca_(meta) {
   var lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) {}
   try {
     var sh = hojaRegRecepcion_(), f = regRecepcionFila_(sh, meta.code);
-    if (f && f.v[3] === 'pendiente') sh.getRange(f.fila, 1, 1, 8).setValues([[normCode_(meta.code), meta.propertyName || '', ci, 'pendiente', f.v[4] || ahora, ahora, '', 'corregido: sale lo último']]);
-    else sh.appendRow([normCode_(meta.code), meta.propertyName || '', ci, 'pendiente', ahora, ahora, '', '']);
+    if (f && f.v[3] === 'pendiente') ponerFilas_(sh.getRange(f.fila, 1, 1, 8), [[normCode_(meta.code), meta.propertyName || '', ci, 'pendiente', f.v[4] || ahora, ahora, '', 'corregido: sale lo último']]);
+    else agregarFila_(sh, [normCode_(meta.code), meta.propertyName || '', ci, 'pendiente', ahora, ahora, '', '']);
   } finally { try { lock.releaseLock(); } catch (e) {} }
   logSend_('recepcion-programada', meta, '', true, 'Registro a recepción programado para el ' + cuando + ' (hora de Guatemala)');
   return cuando;
@@ -1404,9 +1411,9 @@ function regRecepcionProgramarSiToca_(meta) {
 /* Sale ahora (a la hora o después). Devuelve true si ya había salido antes (entonces va con force) y deja la fila al día. */
 function regRecepcionMarcarEnviado_(code, meta) {
   var sh = hojaRegRecepcion_(), f = regRecepcionFila_(sh, code), ahora = new Date().toISOString();
-  if (!f) { sh.appendRow([normCode_(code), (meta && meta.propertyName) || '', regRecepcionYmd_(meta && meta.checkin), 'enviado', '', ahora, ahora, 'salió al momento']); return false; }
+  if (!f) { agregarFila_(sh, [normCode_(code), (meta && meta.propertyName) || '', regRecepcionYmd_(meta && meta.checkin), 'enviado', '', ahora, ahora, 'salió al momento']); return false; }
   var antes = f.v[3] === 'enviado';
-  sh.getRange(f.fila, 4, 1, 5).setValues([['enviado', f.v[4], new Date().toISOString(), new Date().toISOString(), antes ? 'corregido el mismo día: reenviado actualizado' : 'lo llenó otra vez a la hora: salió al momento']]);
+  ponerFilas_(sh.getRange(f.fila, 4, 1, 5), [['enviado', f.v[4], new Date().toISOString(), new Date().toISOString(), antes ? 'corregido el mismo día: reenviado actualizado' : 'lo llenó otra vez a la hora: salió al momento']]);
   return antes;
 }
 /* quickSync (cada 10 min): lo programado sale el día de llegada desde las 8:00, una vez, con lo último guardado. */
@@ -1425,7 +1432,7 @@ function regRecepcionEnviar_() {
       sh.getRange(x.fila, 4).setValue('enviando');
       var res = { ok: false, error: '' };
       try { res = regRecepcionMandar_(x.code); } catch (e) { res = { ok: false, error: String(e) }; }
-      sh.getRange(x.fila, 4, 1, 5).setValues([[res.ok ? 'enviado' : 'error', sh.getRange(x.fila, 5).getValue(), sh.getRange(x.fila, 6).getValue(), new Date().toISOString(), res.ok ? 'salió a las ' + Utilities.formatDate(new Date(), 'America/Guatemala', 'HH:mm') : String(res.error || 'falló').slice(0, 300)]]);
+      ponerFilas_(sh.getRange(x.fila, 4, 1, 5), [[res.ok ? 'enviado' : 'error', sh.getRange(x.fila, 5).getValue(), sh.getRange(x.fila, 6).getValue(), new Date().toISOString(), res.ok ? 'salió a las ' + Utilities.formatDate(new Date(), 'America/Guatemala', 'HH:mm') : String(res.error || 'falló').slice(0, 300)]]);
       if (res.ok) enviados++;
     });
   } finally { lock.releaseLock(); }
@@ -1479,12 +1486,12 @@ function submitFormSave_(body, f, meta, guests, booker, code) {
   // ---- FASE 1 · datos de texto (rápido, nunca se pierde) ----
   var huRowStart = shHu.getLastRow() + 1;
   guests.forEach(function (g, i) {
-    shHu.appendRow([ now, code, apartment, checkin, i + 1, !!g.main,
+    agregarFila_(shHu, [ now, code, apartment, checkin, i + 1, !!g.main,
       g.name || '', g.id || '', '', '' ]);   // file_name / file_url se rellenan en la fase 2
   });
 
   var fRow = shF.getLastRow() + 1;
-  shF.appendRow([
+  agregarFila_(shF, [
     now, code, meta.propertyName || '', apartment, checkin, meta.checkout || '',
     booker.type || 'self',
     booker.doc ? (booker.doc.name || '') : '',
@@ -1510,9 +1517,9 @@ function submitFormSave_(body, f, meta, guests, booker, code) {
     if (!g.docImage) return;
     try {
       var saved = saveDocImage_(subFolder, g.docImage, checkin, apartment, g.name, i);
-      shDoc.appendRow([ now, code, apartment, checkin, g.name || ('Huésped ' + (i + 1)),
+      agregarFila_(shDoc, [ now, code, apartment, checkin, g.name || ('Huésped ' + (i + 1)),
         saved.name, saved.url, saved.id, deleteAt, false ]);
-      shHu.getRange(huRowStart + i, 9, 1, 2).setValues([[saved.name, saved.url]]);
+      ponerFilas_(shHu.getRange(huRowStart + i, 9, 1, 2), [[saved.name, saved.url]]);
     } catch (e) {
       // una foto que falla no invalida el registro: queda la traza y se sigue
       logSend_('documento', meta, '', false, 'No se pudo subir el documento de ' + (g.name || ('huésped ' + (i + 1))) + ': ' + String(e && e.message || e));
@@ -1523,7 +1530,7 @@ function submitFormSave_(body, f, meta, guests, booker, code) {
   if (booker.type === 'third' && booker.doc && booker.doc.docImage) {
     try {
       var savedB = saveDocImage_(subFolder, booker.doc.docImage, checkin, apartment, (booker.doc.name || 'encargado') + '-ENCARGADO', 'E');
-      shDoc.appendRow([ now, code, apartment, checkin, (booker.doc.name || 'Encargado') + ' (encargado)',
+      agregarFila_(shDoc, [ now, code, apartment, checkin, (booker.doc.name || 'Encargado') + ' (encargado)',
         savedB.name, savedB.url, savedB.id, deleteAt, false ]);
     } catch (e) {
       logSend_('documento', meta, '', false, 'No se pudo subir el documento del encargado: ' + String(e && e.message || e));
@@ -1704,7 +1711,7 @@ var DRAFT_FIRST_ = { started_at: 1, submitted_at: 1 };   // solo se escriben la 
 function draftSheet_() {
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID);
   var sh = ss.getSheetByName('Borradores');
-  if (!sh) { sh = ss.insertSheet('Borradores'); sh.getRange(1, 1, 1, DRAFT_CAB_.length).setValues([DRAFT_CAB_]); sh.setFrozenRows(1); sh.getRange('A:I').setNumberFormat('@'); }
+  if (!sh) { sh = ss.insertSheet('Borradores'); ponerFilas_(sh.getRange(1, 1, 1, DRAFT_CAB_.length), [DRAFT_CAB_]); sh.setFrozenRows(1); sh.getRange('A:I').setNumberFormat('@'); }
   return sh;
 }
 function draftRead_(sh, code) {
@@ -1725,8 +1732,8 @@ function draftUpsert_(code, patch) {
     });
     o.code = code; o.updated_at = new Date().toISOString();
     var vals = DRAFT_CAB_.map(function (k) { return o[k] == null ? '' : String(o[k]); });
-    if (x.row) sh.getRange(x.row, 1, 1, vals.length).setValues([vals]);
-    else { sh.appendRow(vals); sh.getRange(sh.getLastRow(), 1, 1, vals.length).setNumberFormat('@'); }
+    if (x.row) ponerFilas_(sh.getRange(x.row, 1, 1, vals.length), [vals]);
+    else { agregarFila_(sh, vals); sh.getRange(sh.getLastRow(), 1, 1, vals.length).setNumberFormat('@'); }
     return o;
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -1860,8 +1867,8 @@ function saveStation_(body) {
     var names = sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues();
     for (var i = 0; i < names.length; i++) { if (String(names[i][0]) === name) { found = i + 2; break; } }
   }
-  if (found) sh.getRange(found, 1, 1, headers.length).setValues([row]);
-  else sh.appendRow(row);
+  if (found) ponerFilas_(sh.getRange(found, 1, 1, headers.length), [row]);
+  else agregarFila_(sh, row);
   return { ok: true };
 }
 
@@ -2622,14 +2629,14 @@ function createAccount_(body) {
   if (!email) return { ok: false, error: 'email requerido' };
   var codes = (body.reservationCodes || []).join(', ');
   var hash = body.password ? sha256_(body.password) : '';
-  sh.appendRow([ new Date().toISOString(), email, codes, hash, body.role || 'guest', body.sharedBy || '' ]);
+  agregarFila_(sh, [ new Date().toISOString(), email, codes, hash, body.role || 'guest', body.sharedBy || '' ]);
   // invitados compartidos (sin contraseña aún) → correo de invitación
   var appUrl = CFG_().APP_URL || '';
   var firstCode = ((body.reservationCodes || [])[0] || '').toString();
   (body.sharedEmails || []).forEach(function (se) {
     if (se && se.trim()) {
       var addr = se.trim().toLowerCase();
-      sh.appendRow([ new Date().toISOString(), addr, codes, '', 'shared', email ]);
+      agregarFila_(sh, [ new Date().toISOString(), addr, codes, '', 'shared', email ]);
       // el link lleva el CÓDIGO de la reserva + el correo → la app abre la
       // creación de contraseña ya sincronizada con esa reserva.
       var link = appUrl ? (appUrl + '#invite=' + encodeURIComponent(firstCode) + '&email=' + encodeURIComponent(addr)) : '(enlace de la app)';
@@ -2693,7 +2700,7 @@ function purgeExpiredDocuments() {
       rows[i][9] = true; changed = true;
     }
   }
-  if (changed) rng.setValues(rows);
+  if (changed) ponerFilas_(rng, rows);
 }
 
 /* ---------- helpers ---------- */
@@ -2755,15 +2762,15 @@ function storedPhoto_(name) {
 function savePhotoRow_(name, photo, listing) {
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID);
   var sh = ss.getSheetByName('Fotos') || ss.insertSheet('Fotos');
-  if (sh.getLastRow() === 0) sh.appendRow(SCHEMA_['Fotos']);
+  if (sh.getLastRow() === 0) agregarFila_(sh, SCHEMA_['Fotos']);
   var found = 0;
   if (sh.getLastRow() > 1) {
     var names = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
     for (var i = 0; i < names.length; i++) { if (String(names[i][0]).toLowerCase() === name.toLowerCase()) { found = i + 2; break; } }
   }
   var row = [name, photo || '', listing || '', nowISO_()];
-  if (found) sh.getRange(found, 1, 1, 4).setValues([row]);
-  else sh.appendRow(row);
+  if (found) ponerFilas_(sh.getRange(found, 1, 1, 4), [row]);
+  else agregarFila_(sh, row);
 }
 
 /* Extrae la URL pública del anuncio (Airbnb/Booking/etc.) de los datos de
@@ -3089,7 +3096,7 @@ function earlyFinalNotify() {
     rows[i][5] = 'notificado';
     changed = true;
   }
-  if (changed) rng.setValues(rows);
+  if (changed) ponerFilas_(rng, rows);
 }
 
 /* sync en vivo reutilizable */
@@ -3131,10 +3138,21 @@ function ensureEarlyTrigger_() {
 /* ============================================================
    7 · ACCIONES DE HUÉSPED / ADMIN (bento + panel)
    ============================================================ */
+/* Lo que llega de afuera entra a la hoja como texto: con el apóstrofo delante, Google no lo toma como fórmula. */
+function textoHoja_(v) {
+  var t = String(v == null ? '' : v);
+  return /^[\s]*[=+\-@']/.test(t) ? "'" + t : t;
+}
+/* Texto que nunca se convierte en número ni en fecha (teléfono, NIT, hora): se lee igual que se escribió. */
+function comoTexto_(v) { v = String(v == null ? '' : v); return v ? { texto: v } : ''; }
+function celda_(v) { return v && typeof v === 'object' && typeof v.texto === 'string' ? "'" + v.texto : typeof v === 'string' ? textoHoja_(v) : v; }
+/* LAS DOS ÚNICAS formas de escribir filas en una hoja de Hola: .github/hoja-segura.js no deja usar las de Google directo. */
+function agregarFila_(sh, fila) { sh.appendRow(fila.map(celda_)); }
+function ponerFilas_(rango, filas) { return rango.setValues(filas.map(function (f) { return f.map(celda_); })); }
 function appendSimple_(sheetName, row) {
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName(sheetName);
   if (!sh) return { ok: false, error: 'no-sheet:' + sheetName };
-  sh.appendRow(row);
+  agregarFila_(sh, row);
   return { ok: true };
 }
 
@@ -3155,7 +3173,7 @@ function incidenciasSheet_() {
   var sh = ss.getSheetByName('Incidencias');
   if (!sh) {
     sh = ss.insertSheet('Incidencias');
-    sh.appendRow(SCHEMA_['Incidencias']);
+    agregarFila_(sh, SCHEMA_['Incidencias']);
     sh.setFrozenRows(1);
   }
   return sh;
@@ -3173,7 +3191,7 @@ function reportProblem_(body) {
       return { ok: true, duplicate: true };
     }
   }
-  sh.appendRow([nowISO_(), code, String(body.stage || ''), String(body.device || ''), 'pendiente', '', '', '', String(body.note || '')]);
+  agregarFila_(sh, [nowISO_(), code, String(body.stage || ''), String(body.device || ''), 'pendiente', '', '', '', String(body.note || '')]);
 
   try {
     var shell = emailShell_({
@@ -3247,8 +3265,8 @@ function resolveIncident_(body) {
       if (!linked) return { ok: false, error: 'no-linked-code' };
       sh.getRange(row, 5).setValue('vinculado');
       sh.getRange(row, 6).setValue(nowISO_());
-      sh.getRange(row, 7).setValue(linked);
-      sh.getRange(row, 8).setValue(String(body.errorType || classifyCodeError_(String(rows[i][1] || ''), linked)));
+      sh.getRange(row, 7).setValue(celda_(linked));
+      sh.getRange(row, 8).setValue(celda_(String(body.errorType || classifyCodeError_(String(rows[i][1] || ''), linked))));
     } else if (body.action === 'reopen') {
       sh.getRange(row, 5).setValue('pendiente');
       sh.getRange(row, 6).setValue('');
@@ -3291,7 +3309,7 @@ function listInvoices_() {
       if (r.amount) paid[normCode_(r.code)] = { amount: r.amount, currency: r.currency || 'USD' };
     });
   } catch (e) {}
-  var fx = fxRate_();
+  var fx = felFx_(), auto = felParaPanel_(), correo = correosDe_(), vistos = felVistos_();   // el mismo cambio con el que sale la factura (facturasfel.js)
   var out = [];
   rows.forEach(function (r, i) {
     var status = String(r[8] || '');
@@ -3299,13 +3317,9 @@ function listInvoices_() {
     var p = paid[normCode_(r[1])] || null;
     var usd = null, gtq = null;
     if (p) {
-      if (String(p.currency).toUpperCase() === 'GTQ') {
-        gtq = p.amount;
-        usd = fx.rate ? p.amount / fx.rate : null;
-      } else {
-        usd = p.amount;
-        gtq = fx.rate ? p.amount * fx.rate : null;
-      }
+      var cent = felCentavosGtq_(p.amount, p.currency, fx.rate);
+      gtq = cent ? cent / 100 : null;
+      usd = String(p.currency).toUpperCase() === 'GTQ' ? p.amount / fx.rate : p.amount;
     }
     out.push({
       id: (r[0] ? new Date(r[0]).toISOString() : '') + '|' + String(r[1] || ''),
@@ -3317,14 +3331,18 @@ function listInvoices_() {
       amount: p ? p.amount : null, currency: p ? p.currency : '',
       amountUsd: usd != null ? Math.round(usd * 100) / 100 : null,
       amountGtq: gtq != null ? Math.round(gtq * 100) / 100 : null,
-      fxRate: fx.rate || null, fxSource: fx.source || '', fxDate: fx.date || ''
+      fxRate: fx.rate, fxSource: fx.source,
+      auto: auto({ codigo: normCode_(r[1]), entrada: toDateStr_(r[3]), nit: String(r[4] || '').replace(/^'/, '').trim(), nombre: String(r[5] || '').trim() })   // cómo va la factura automática
+      , correo: correo(r[1]), visto: vistos[normCode_(r[1])] || ''   // a dónde iría; y lo que se está mirando, para aprobarlo
     });
   });
   return out;
 }
 
 /* action: 'done' (resuelta / archivada) | 'reopen' */
-function resolveInvoice_(body) {
+function resolveInvoice_(body, ses) {
+  // reabrir puede acabar en otra factura: pide administrador, y queda «reabierta», que nunca sale sola (facturasfel.js)
+  var reabre = body.action === 'reopen'; if (reabre && !felAdmin_(ses)) return { ok: false, error: 'forbidden' };
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas');
   if (!sh || sh.getLastRow() < 2) return { ok: false, error: 'not-found' };
   var headers = SCHEMA_['Facturas'];
@@ -3332,8 +3350,11 @@ function resolveInvoice_(body) {
   for (var i = 0; i < rows.length; i++) {
     var id = (rows[i][0] ? new Date(rows[i][0]).toISOString() : '') + '|' + String(rows[i][1] || '');
     if (id !== String(body.id || '')) continue;
-    sh.getRange(i + 2, 9).setValue(body.action === 'reopen' ? 'pendiente' : 'done');
-    return { ok: true };
+    var cod = rows[i][1], fila = i + 2;
+    return felConCandado_(function () {   // con candado: que no se cierre justo mientras sale la automática
+      var no = reabre ? '' : felNoCerrar_(cod); if (no) return { ok: false, error: no };
+      sh.getRange(fila, 9).setValue(reabre ? 'reabierta' : 'done'); return { ok: true };
+    }) || { ok: false, error: 'ocupado' };
   }
   return { ok: false, error: 'not-found' };
 }
@@ -3356,6 +3377,12 @@ function linkSecret_() {
   return s;
 }
 
+function sesionHola_(ses) { return !!ses && (esCorreoJuan_(ses.email) || !!(ses.apps || {}).hola); }
+/* De dónde viene algo que cualquiera puede mandar: 'sesion' de Hola, 'firma' del enlace de ESA reserva o '' (sin comprobar). */
+function origenDe_(sig, code, ses) {
+  sig = String(sig || '').trim().toLowerCase();
+  return sesionHola_(ses) ? 'sesion' : normCode_(code) && sig && sig === linkSig_(code) ? 'firma' : '';
+}
 function linkSig_(code) {
   var raw = Utilities.computeHmacSha256Signature(normCode_(code), linkSecret_());
   var hex = raw.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
@@ -3363,14 +3390,16 @@ function linkSig_(code) {
 }
 
 /* Genera el enlace para una reserva. Lo usa el panel: con sesión sale corto (hola.spacioam.com/<código>, #488 T3). */
-function guestLink_(b, corto) {
+/* Con la firma del enlace un pedido cuenta como hecho por el huésped: solo la da a una sesión de Hola o al robot, siempre. */
+function guestLink_(b, ses) {
+  if (!sesionHola_(ses) && !esRobot_(b)) return { ok: false, error: 'forbidden' };
   var code = String(b.code || '').trim();
   if (!code) return { ok: false, error: 'no-code' };
   var base = String(b.base || CFG_().APP_URL || '').replace(/\/+$/, '');
   var sig = linkSig_(code);
   var hash = '#r=' + encodeURIComponent(code) + '&s=' + sig + (b.tile ? '&t=' + encodeURIComponent(b.tile) : '');
   var url = base ? (base + '/' + hash) : hash;
-  return { ok: true, sig: sig, hash: hash, url: corto ? acortar_(url, 'enlace directo') : url, largo: url };
+  return { ok: true, sig: sig, hash: hash, url: acortar_(url, 'enlace directo'), largo: url };
 }
 
 /* Abre el enlace: valida la firma y devuelve la reserva. */
@@ -3408,16 +3437,18 @@ function purgeAlerts_(body) {
   var n = 0;
   try {
     if (kind === 'invoices') {
-      var f = ss.getSheetByName('Facturas');
-      if (f && f.getLastRow() > 1) {
-        var rF = f.getRange(2, 1, f.getLastRow() - 1, 9), vF = rF.getValues();
-        for (var i = 0; i < vF.length; i++) {
-          var st = String(vF[i][8] || '');
-          if (st === 'lista' || st === 'enviada' || st === 'done') continue;
-          vF[i][8] = 'done'; n++;
+      felConCandado_(function () {   // con candado: que no archive una que está saliendo
+        var f = ss.getSheetByName('Facturas');
+        if (f && f.getLastRow() > 1) {
+          var rF = f.getRange(2, 1, f.getLastRow() - 1, 9), vF = rF.getValues(), autoF = felVivas_(felLeerSi_());
+          for (var i = 0; i < vF.length; i++) {
+            var st = String(vF[i][8] || '');
+            if (st === 'lista' || st === 'enviada' || st === 'done') continue;
+            var aF = autoF[normCode_(vF[i][1])]; if (aF && felResumen_(aF).ocupada) continue;   // ya emitida o en camino: no se archiva
+            f.getRange(i + 2, 9).setValue('done'); n++;
+          }
         }
-        rF.setValues(vF);
-      }
+      });
     } else if (kind === 'requests') {
       var s = ss.getSheetByName('Solicitudes');
       if (s && s.getLastRow() > 1) {
@@ -3426,7 +3457,7 @@ function purgeAlerts_(body) {
           if (String(vS[j][6] || '')) continue;      // ya tiene decisión
           vS[j][6] = 'descartada'; vS[j][4] = 'descartada'; n++;
         }
-        rS.setValues(vS);
+        ponerFilas_(rS, vS);
       }
     } else if (kind === 'incidents') {
       var c = incidenciasSheet_();
@@ -3437,7 +3468,7 @@ function purgeAlerts_(body) {
           if (String(vC[k][4] || '') !== 'pendiente') continue;
           vC[k][4] = 'descartado'; vC[k][5] = nowISO_(); n++;
         }
-        rC.setValues(vC);
+        ponerFilas_(rC, vC);
       }
     } else return { ok: false, error: 'unknown kind' };
   } catch (e) { return { ok: false, error: String(e) }; }
@@ -3450,9 +3481,10 @@ function purgeAlerts_(body) {
   try {
     var f = ss.getSheetByName('Facturas');
     if (f && f.getLastRow() > 1) {
-      f.getRange(2, 9, f.getLastRow() - 1, 1).getValues().forEach(function (r) {
-        var s = String(r[0] || '');
-        if (s !== 'lista' && s !== 'enviada' && s !== 'done') out.invoices++;
+      var auto = felVivas_(felLeerSi_());
+      f.getRange(2, 1, f.getLastRow() - 1, 9).getValues().forEach(function (r) {
+        var s = String(r[8] || '');
+        if (s !== 'lista' && s !== 'enviada' && s !== 'done' && !felSalio_(auto[normCode_(r[1])])) out.invoices++;   // la que ya salió sola no es un pendiente
       });
     }
   } catch (e) {}
@@ -3683,20 +3715,22 @@ function seguimientoAll_() {
   try { out.gacc = listGuestAccess_(); } catch (e) { out.gacc = []; }
   try { out.streaming = listStreaming_(); } catch (e) { out.streaming = []; }
   try { out.invoices = listInvoices_(); } catch (e) { out.invoices = []; }
-  try { out.fx = fxRate_(); } catch (e) { out.fx = null; }
+  out.fx = felFx_();
   try { out.storage = storageStats_(); } catch (e) { out.storage = null; }
   return out;
 }
 
-function appendInvoice_(b) {
+function appendInvoice_(b, ses) {
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas');
   if (!sh) return { ok: false, error: 'no-sheet:Facturas' };
   // deadline = 5 días hábiles después del check-in
-  var base = b.checkin ? new Date(b.checkin + 'T12:00:00') : new Date();
+  var entrada = /^\d{4}-\d{2}-\d{2}$/.test(b.checkin || '') && !isNaN(new Date(b.checkin + 'T12:00:00')) ? b.checkin : '', base = entrada ? new Date(entrada + 'T12:00:00') : new Date();
   var d = new Date(base.getTime()), added = 0;
   while (added < 5) { d.setDate(d.getDate() + 1); var day = d.getDay(); if (day !== 0 && day !== 6) added++; }
-  sh.appendRow([ nowISO_(), b.code || '', b.apartment || '', b.checkin || '',
-    "'" + (b.nit || ''), b.razon || '', b.comment || '', isoDate_(d), 'pendiente' ]);
+  // es pública: solo cuenta como comprobada con la firma del enlace de ESA reserva o con sesión de Hola (facturasfel.js)
+  var origen = origenDe_(b.sig, b.code, ses);
+  agregarFila_(sh, [ nowISO_(), String(b.code || '').slice(0, 40), String(b.apartment || '').slice(0, 120), entrada,
+    comoTexto_(String(b.nit || '').slice(0, 60)), String(b.razon || '').slice(0, 200), String(b.comment || '').slice(0, 1000), isoDate_(d), 'pendiente', '', origen ]);
   return { ok: true, deadline: isoDate_(d) };
 }
 
@@ -3706,8 +3740,8 @@ function appendGuestAccess_(b) {
   var guests = b.guests || [];
   var needs = !!b.needsApproval;
   guests.forEach(function (g) {
-    sh.appendRow([ nowISO_(), b.code || '', b.apartment || '', g.name || '', g.doc || '',
-      "'" + (g.id || ''), g.date || '', "'" + (g.time || ''), needs ? 'sí' : 'no',
+    agregarFila_(sh, [ nowISO_(), b.code || '', b.apartment || '', g.name || '', g.doc || '',
+      comoTexto_(g.id), g.date || '', comoTexto_(g.time), needs ? 'sí' : 'no',
       needs ? 'requiere-aprobación' : 'auto-autorizado' ]);
   });
   // ≤2 invitados → correo automático a los contactos de la propiedad
@@ -3772,8 +3806,8 @@ function savePropertyInfo_(b) {
   }
 
   var row = [ nowISO_(), name, JSON.stringify(merged) ];
-  if (found) sh.getRange(found, 1, 1, 3).setValues([row]);
-  else sh.appendRow(row);
+  if (found) ponerFilas_(sh.getRange(found, 1, 1, 3), [row]);
+  else agregarFila_(sh, row);
   return { ok: true };
 }
 
@@ -3830,12 +3864,12 @@ function restorePropertyInfoFromBackup() {
 
   // ESCRITURA ÚNICA: reconstruye toda la pestaña de golpe
   var sh = ss.getSheetByName('PropiedadesInfo');
-  if (!sh) { sh = ss.insertSheet('PropiedadesInfo'); sh.appendRow(SCHEMA_['PropiedadesInfo']); }
+  if (!sh) { sh = ss.insertSheet('PropiedadesInfo'); agregarFila_(sh, SCHEMA_['PropiedadesInfo']); }
   var names = Object.keys(out);
   var stamp = nowISO_();
   var body = names.map(function (n) { return [stamp, n, JSON.stringify(out[n])]; });
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).clearContent();
-  if (body.length) sh.getRange(2, 1, body.length, 3).setValues(body);
+  if (body.length) ponerFilas_(sh.getRange(2, 1, body.length, 3), body);
 
   var msg = 'LISTO · fusionadas: ' + restored + ' · nuevas: ' + added
           + ' · omitidas: ' + skipped + ' · campos recuperados: ' + recovered
@@ -3956,7 +3990,7 @@ function propFichaHuesped_(all, r, hoy) {
 function ensureLogSheet_() {
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID);
   var sh = ss.getSheetByName('EnviosLog');
-  if (!sh) { sh = ss.insertSheet('EnviosLog'); sh.appendRow(['fecha', 'canal', 'code', 'propiedad', 'destino', 'estado', 'detalle']); }
+  if (!sh) { sh = ss.insertSheet('EnviosLog'); agregarFila_(sh, ['fecha', 'canal', 'code', 'propiedad', 'destino', 'estado', 'detalle']); }
   return sh;
 }
 /* Registra cada intento de envío (automático o manual) para diagnóstico. */
@@ -3965,7 +3999,7 @@ function logSend_(channel, meta, to, ok, detail) {
     var sh = ensureLogSheet_();
     var code = (meta && meta.code) || '';
     var prop = (meta && (meta.propertyName || meta.apartment)) || '';
-    sh.appendRow([nowISO_(), channel, code, prop, to || '', ok ? 'OK' : 'ERROR', String(detail == null ? '' : detail).slice(0, 500)]);
+    agregarFila_(sh, [nowISO_(), channel, code, prop, to || '', ok ? 'OK' : 'ERROR', String(detail == null ? '' : detail).slice(0, 500)]);
   } catch (e) {}
 }
 /* Devuelve los últimos envíos (más recientes primero) para el panel.
@@ -4187,13 +4221,58 @@ function guestEmailForCode_(code) {
   return '';
 }
 
+/* ── A qué correo va una factura ── El registro es público: su correo solo sirve si llegó con la firma del enlace o por una
+   sesión de Hola (CorreosFactura), o si una persona lo confirmó en el panel. Lo demás se le sugiere a esa persona. */
+function correoValido_(c) { return /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[a-z]{2,}$/.test(c); }
+function correoAnotar_(code, email, origen) {
+  var c = String(email || '').trim().toLowerCase(), n = normCode_(code); if (!origen || !n || !c) return;
+  var ss = SpreadsheetApp.openById(CFG_().SHEET_ID), sh = ss.getSheetByName('CorreosFactura');
+  if (!sh) { sh = ss.insertSheet('CorreosFactura'); agregarFila_(sh, SCHEMA_['CorreosFactura']); }
+  agregarFila_(sh, [nowISO_(), n, c.slice(0, 200), origen]);
+}
+/* → función (código) → { to, error, sugeridos }. Lee las hojas una vez. */
+function correosDe_() {
+  var ss = SpreadsheetApp.openById(CFG_().SHEET_ID), leer = function (n) { var sh = ss.getSheetByName(n); return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, SCHEMA_[n].length).getValues() : []; };
+  var firmados = leer('CorreosFactura'), regs = leer('Formularios'), corte = {}, ms = function (v) { return v ? new Date(v).getTime() || 0 : 0; };
+  leer('Reinicios').forEach(function (r) { var n = normCode_(r[1]); corte[n] = Math.max(corte[n] || 0, ms(r[0])); });   // lo de antes de reiniciar el registro no cuenta
+  return function (code) {
+    var n = normCode_(code), l = [], sug = [], mio = function (r) { return n && normCode_(r[1]) === n && ms(r[0]) >= (corte[n] || 0); }, pon = function (a, v) { v = String(v || '').trim().toLowerCase(); if (v && a.indexOf(v) < 0) a.push(v); };
+    firmados.filter(mio).forEach(function (r) { if (String(r[3]) === 'confirmado') l = []; pon(l, r[2]); });
+    if (l.length === 1 && correoValido_(l[0])) return { to: l[0], error: '', sugeridos: [] };
+    l.forEach(function (c) { pon(sug, c); }); regs.filter(mio).forEach(function (r) { if (String(r[r.length - 1]) !== 'reiniciado') pon(sug, r[12] || r[11]); });
+    return { to: '', error: 'correo-por-confirmar', sugeridos: sug.filter(correoValido_).slice(0, 5) };
+  };
+}
+
+/* El correo «Tu factura está lista»: el mismo si la manda una persona (notifyInvoiceReady_) o sale sola (facturasfel.js). */
+function facturaCorreo_(to, code, apartment, att) {
+  att = att || [];
+  var subject = 'Tu factura está lista · Spacio AM';
+  var shell = emailShell_({
+    eyebrow: 'Factura',
+    heading: 'Tu factura está lista',
+    image: EMAIL_IMG_.invoice,
+    paras: ['Tu factura de la reserva <b>' + esc_(code) + '</b>' + (apartment ? ' (' + esc_(apartment) + ')' : '') + ' ya está lista.',
+            att.length ? 'La encontrarás adjunta a este correo. Gracias por elegir Spacio AM.'
+                       : 'La encontrarás en tu plataforma de reserva o te la hará llegar nuestro equipo. Gracias por elegir Spacio AM.'],
+    signoff: 'Con cariño,\nSpacio AM'
+  });
+  return sendMail_(to, subject, shell.text, shell.html, att.length ? att : null);
+}
+
 /* ADMIN → avisa al huésped que su factura está lista.
    Si el administrador adjuntó el archivo de la factura (b.file), se guarda en
    Drive y viaja adjunto en el correo. */
-function notifyInvoiceReady_(b) {
-  var code = b.code || '';
-  var to = b.email || guestEmailForCode_(code);
-  if (!to) return { ok: false, error: 'sin-correo-huesped' };
+function notifyInvoiceReady_(b, ses) {
+  var code = b.code || '', to = String(b.email || '').trim().toLowerCase();
+  // el correo lo escribe o confirma una persona con sesión, y queda anotado
+  if (to && !sesionHola_(ses)) return { ok: false, error: 'forbidden' };
+  if (to && !correoValido_(to)) return { ok: false, error: 'correo-invalido' };
+  if (to) correoAnotar_(code, to, 'confirmado');
+  // ya salió sola: se manda ESA factura; otra adjunta a mano no entra
+  if (felNoCerrar_(code)) return b.file ? { ok: false, error: 'factura-automatica' } : felMandar_(normCode_(code));
+  var correo = correosDe_()(code); to = correo.to;
+  if (!to) return { ok: false, error: correo.error };
 
   // archivo adjunto (opcional)
   var att = [], fileUrl = '';
@@ -4216,30 +4295,19 @@ function notifyInvoiceReady_(b) {
     }
   }
 
-  var subject = 'Tu factura está lista · Spacio AM';
-  var shell = emailShell_({
-    eyebrow: 'Factura',
-    heading: 'Tu factura está lista',
-    image: EMAIL_IMG_.invoice,
-    paras: ['Tu factura de la reserva <b>' + esc_(code) + '</b>' + (b.apartment ? ' (' + esc_(b.apartment) + ')' : '') + ' ya está lista.',
-            att.length ? 'La encontrarás adjunta a este correo. Gracias por elegir Spacio AM.'
-                       : 'La encontrarás en tu plataforma de reserva o te la hará llegar nuestro equipo. Gracias por elegir Spacio AM.'],
-    signoff: 'Con cariño,\nSpacio AM'
-  });
-  var sent = sendMail_(to, subject, shell.text, shell.html, att.length ? att : null);
-  try {
-    var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas');
-    if (sh && sh.getLastRow() > 1) {
-      var rows = sh.getRange(2, 1, sh.getLastRow() - 1, SCHEMA_['Facturas'].length).getValues();
-      for (var i = 0; i < rows.length; i++) {
-        if (normCode_(rows[i][1]) === normCode_(code)) {
-          sh.getRange(i + 2, 9).setValue('lista');
-          if (fileUrl) sh.getRange(i + 2, 10).setValue(fileUrl);
-        }
-      }
-    }
-  } catch (e) {}
-  return { ok: sent, to: to, fileUrl: fileUrl };
+  // se revisa y se marca con candado ANTES de mandar: dos toques son un correo, y no se cruza con la automática
+  var mias = felConCandado_(function () {
+    if (felNoCerrar_(code)) return { error: 'factura-automatica' };
+    var l = felPedidos_().filter(function (p) { return p.codigo === normCode_(code); }), ab = l.filter(function (p) { return !FEL_CERRADOS_[p.estado]; });
+    if (!ab.length) return { error: 'ya-lista' };
+    ab.forEach(function (p) { felPonerPedido_(p.fila, 'lista', fileUrl); });
+    return { ids: ab.map(function (p) { return p.id; }) };
+  }) || { error: 'ocupado' };
+  if (mias.error) return { ok: false, error: mias.error };
+  var sent = false; try { sent = facturaCorreo_(to, code, b.apartment, att); } catch (e) { console.error('factura lista: ' + e); }
+  // no salió: «reabierta» y no «pendiente», porque ya la hizo una persona y la automática no debe emitirla otra vez
+  if (!sent) felConCandado_(function () { felPedidos_().forEach(function (p) { if (mias.ids.indexOf(p.id) >= 0 && p.estado === 'lista') felPonerPedido_(p.fila, 'reabierta', ''); }); return true; });
+  return { ok: sent, error: sent ? '' : 'no-salio', to: to, fileUrl: fileUrl };
 }
 
 /* ADMIN → aprueba una visita y avisa al huésped */
@@ -4295,8 +4363,8 @@ function saveAdmin_(b) {
     for (var i = 0; i < emails.length; i++) { if (String(emails[i][0]).toLowerCase() === email) { found = i + 2; break; } }
   }
   var row = [ nowISO_(), email, hash, b.createdBy || '' ];
-  if (found) sh.getRange(found, 1, 1, SCHEMA_['Admins'].length).setValues([row]);
-  else sh.appendRow(row);
+  if (found) ponerFilas_(sh.getRange(found, 1, 1, SCHEMA_['Admins'].length), [row]);
+  else agregarFila_(sh, row);
   return { ok: true };
 }
 
@@ -4326,10 +4394,8 @@ function adminLogin_(b) {
 
 function phone_(p) {
   if (!(p && p.number)) return '';
-  // Prefijo apóstrofe: fuerza a Sheets a guardar el teléfono como TEXTO. Sin
-  // esto, un valor que empieza con "+" (ej. +502 5690 9499) se interpreta como
-  // fórmula y produce #ERROR!. El apóstrofe no se muestra ni se lee de vuelta.
-  return "'" + ((p.code || '+502') + ' ' + p.number);
+  // Como TEXTO: un valor que empieza con «+» se interpretaría como fórmula y daría #ERROR!. Se lee igual que se escribió.
+  return comoTexto_((p.code || '+502') + ' ' + p.number);
 }
 function slug_(s) {
   return (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -4436,7 +4502,7 @@ function streamingRequest_(b) {
       url = file.getUrl(); id = file.getId();
     }
   } catch (e) {}
-  sh.appendRow([nowISO_(), code, b.apartment || '', url, id, b.note || '', 'pendiente']);
+  agregarFila_(sh, [nowISO_(), code, b.apartment || '', url, id, b.note || '', 'pendiente']);
   try {
     var admins = adminNotifyEmails_();
     try {
@@ -4511,8 +4577,8 @@ function resetForm_(b) {
   // marca de corte: lo enviado antes de este momento ya no se lee
   try {
     var shR = ss.getSheetByName('Reinicios') || ss.insertSheet('Reinicios');
-    if (shR.getLastRow() === 0) shR.appendRow(SCHEMA_['Reinicios']);
-    shR.appendRow([nowISO_(), b.code || '', b.by || '']);
+    if (shR.getLastRow() === 0) agregarFila_(shR, SCHEMA_['Reinicios']);
+    agregarFila_(shR, [nowISO_(), b.code || '', b.by || '']);
   } catch (e) {}
   var n = 0;
   try {
@@ -4564,11 +4630,11 @@ function checkoutMorningEmails() {
     seen[key] = true;
     var to = '';
     try { to = guestEmailForCode_(code); } catch (e) {}
-    if (!to) { log.appendRow([nowISO_(), code, today, '', 'sin-correo']); return; }
+    if (!to) { agregarFila_(log, [nowISO_(), code, today, '', 'sin-correo']); return; }
     var c = checkoutFarewellContent_({ code: code, propertyName: String(r[1] || ''), firstName: String(r[5] || '') });
     var ok = false;
     try { ok = sendMail_(to, c.subject, c.text, c.html); } catch (e) {}
-    log.appendRow([nowISO_(), code, today, to, ok ? 'enviado' : 'error']);
+    agregarFila_(log, [nowISO_(), code, today, to, ok ? 'enviado' : 'error']);
     try { logSend_('despedida-checkout', { code: code, propertyName: String(r[1] || '') }, to, ok, ok ? 'Correo de despedida enviado' : 'No se pudo enviar'); } catch (e) {}
     if (ok) sent++;
   });
@@ -4640,7 +4706,7 @@ function ltSetup() {
       if (!sh) { sh = ss.insertSheet(n); SpreadsheetApp.flush(); }
       var cur = sh.getLastColumn() ? sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), h.length)).getValues()[0].slice(0, h.length).join('|') : '';
       if (cur !== h.join('|')) {
-        sh.getRange(1, 1, 1, h.length).setValues([h]);
+        ponerFilas_(sh.getRange(1, 1, 1, h.length), [h]);
         try { sh.getRange(1, 1, 1, h.length).setFontWeight('bold').setBackground('#3E3F3F').setFontColor('#FAFAFA'); sh.setFrozenRows(1); } catch (e) {}
         SpreadsheetApp.flush();
       }
@@ -4689,8 +4755,8 @@ function ltCachePut_(k, ver, o) {
 function ltSh_(n) {
   if (LT_SH_CACHE_[n]) return LT_SH_CACHE_[n];
   var ss = LT_SS_ || (LT_SS_ = SpreadsheetApp.openById(CFG_().SHEET_ID)), sh = ss.getSheetByName(n), h = LT_SCHEMA_[n];
-  if (!sh) { sh = ss.insertSheet(n); sh.getRange(1, 1, 1, h.length).setValues([h]); sh.setFrozenRows(1); }
-  else if (sh.getLastColumn() < h.length) sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold').setBackground('#3E3F3F').setFontColor('#FAFAFA');
+  if (!sh) { sh = ss.insertSheet(n); ponerFilas_(sh.getRange(1, 1, 1, h.length), [h]); sh.setFrozenRows(1); }
+  else if (sh.getLastColumn() < h.length) ponerFilas_(sh.getRange(1, 1, 1, h.length), [h]).setFontWeight('bold').setBackground('#3E3F3F').setFontColor('#FAFAFA');
   LT_SH_CACHE_[n] = sh; return sh;
 }
 /* lecturas en caché por ejecución: cada escritura invalida su hoja */
@@ -4709,16 +4775,16 @@ function ltAppend_(n, o) { ltAppendMany_(n, [o]); }
 function ltAppendMany_(n, list) {
   if (!list.length) return;
   var sh = ltSh_(n), h = LT_SCHEMA_[n];
-  sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, list.length, h.length).setValues(list.map(function (o) { return h.map(function (k) { var v = o[k] == null ? '' : o[k]; return k === 'periodo' && v !== '' ? "'" + v : v; }); }));
+  ponerFilas_(sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, list.length, h.length), list.map(function (o) { return h.map(function (k) { var v = o[k] == null ? '' : o[k]; return k === 'periodo' && v !== '' ? comoTexto_(v) : v; }); }));
   ltDirty_(n);
 }
 function ltUpdate_(n, row, o) {
   var sh = ltSh_(n), h = LT_SCHEMA_[n], keys = Object.keys(o).filter(function (k) { return h.indexOf(k) >= 0; });
   if (!keys.length) return;
-  if (keys.length === 1) sh.getRange(row, h.indexOf(keys[0]) + 1).setValue(o[keys[0]]);
+  if (keys.length === 1) sh.getRange(row, h.indexOf(keys[0]) + 1).setValue(celda_(o[keys[0]]));
   else {   // una lectura + una escritura por fila, en vez de una llamada por celda
     var rg = sh.getRange(row, 1, 1, h.length), v = rg.getValues()[0];
-    keys.forEach(function (k) { v[h.indexOf(k)] = o[k]; }); rg.setValues([v]);
+    keys.forEach(function (k) { v[h.indexOf(k)] = o[k]; }); ponerFilas_(rg, [v]);
   }
   ltDirty_(n);
 }
@@ -4730,7 +4796,7 @@ function ltPurge_(n, code) {
   var keep = vals.filter(function (v) { return normCode_(v[ci]) !== code; });
   if (keep.length === vals.length) return 0;
   rg.clearContent();
-  if (keep.length) sh.getRange(2, 1, keep.length, h.length).setValues(keep);
+  if (keep.length) ponerFilas_(sh.getRange(2, 1, keep.length, h.length), keep);
   ltDirty_(n);
   return vals.length - keep.length;
 }
@@ -4827,7 +4893,7 @@ function ltDedupe_(code) {
   var rows = Object.keys(drop).map(Number); if (!rows.length) return 0;
   var sh = ltSh_('LT_Pagos'), h = LT_SCHEMA_.LT_Pagos, last = sh.getLastRow(), rg = sh.getRange(2, 1, last - 1, h.length), vals = rg.getValues();
   var keep = vals.filter(function (v, i) { return !drop[i + 2]; });
-  rg.clearContent(); if (keep.length) sh.getRange(2, 1, keep.length, h.length).setValues(keep);
+  rg.clearContent(); if (keep.length) ponerFilas_(sh.getRange(2, 1, keep.length, h.length), keep);
   ltDirty_('LT_Pagos'); return rows.length;
 }
 function ltEnsureLocked_(r) {
@@ -5290,8 +5356,8 @@ function ltUpload_(b) {
 function ltLogErr_(accion, codigo, error, b) {
   try {
     var ss = SpreadsheetApp.openById(CFG_().SHEET_ID), sh = ss.getSheetByName('LT_Errores') || ss.insertSheet('LT_Errores');
-    if (sh.getLastRow() < 1) sh.appendRow(['fecha', 'accion', 'codigo_lt', 'error', 'monto', 'fecha_pago', 'periodos']);
-    sh.appendRow([ltNow_(), accion, codigo, String(error).slice(0, 500), +(b && b.monto) || 0, String((b && b.fecha) || ''), ((b && b.periodoIds) || []).join(',')]);
+    if (sh.getLastRow() < 1) agregarFila_(sh, ['fecha', 'accion', 'codigo_lt', 'error', 'monto', 'fecha_pago', 'periodos']);
+    agregarFila_(sh, [ltNow_(), accion, codigo, String(error).slice(0, 500), +(b && b.monto) || 0, String((b && b.fecha) || ''), ((b && b.periodoIds) || []).join(',')]);
   } catch (e) { console.error('LT_Errores: ' + e); }
 }
 /* El navegador avisa que el envío se cortó antes de llegar (no hay respuesta del servidor): solo con token válido. */

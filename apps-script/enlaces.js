@@ -33,7 +33,7 @@ function enlacesHoja_(crear) {
   var ss = enlacesLibro_(), sh = ss.getSheetByName(ENLACES_HOJA_);
   if (!sh && crear) {
     sh = ss.insertSheet(ENLACES_HOJA_);
-    sh.getRange(1, 1, 1, ENLACES_CAB_.length).setValues([ENLACES_CAB_]).setFontWeight('bold');
+    ponerFilas_(sh.getRange(1, 1, 1, ENLACES_CAB_.length), [ENLACES_CAB_]).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
   return sh || null;
@@ -83,9 +83,8 @@ function enlaceGuardar_(url, por) {
     }
     var codigo = enlaceCodigoNuevo_(usados), fila = Math.max(sh.getLastRow(), 1) + 1;
     por = String(por || ENLACES_APP_).slice(0, 80);
-    if (/^[=+\-@]/.test(por)) por = "'" + por;   // lo que viene de afuera nunca se guarda como fórmula
     sh.getRange(fila, 1).setNumberFormat('@');   // el código como texto: «22345» o «3e222» no se vuelven número
-    sh.getRange(fila, 1, 1, ENLACES_CAB_.length).setValues([[codigo, u, ENLACES_APP_, new Date().toISOString(), por, 0, '']]);
+    ponerFilas_(sh.getRange(fila, 1, 1, ENLACES_CAB_.length), [[codigo, u, ENLACES_APP_, new Date().toISOString(), por, 0, '']]);
     cache.put(k, codigo, 21600);
     return { codigo: codigo, corto: ENLACES_BASE_ + codigo };
   } finally { if (mio) lock.releaseLock(); }
@@ -149,7 +148,7 @@ function abrirEnlace_(codigo) {
         if (!mio || lock.tryLock(3000)) {
           try {
             var celdas = sh.getRange(i + 1, 6, 1, 2), act = celdas.getValues()[0];
-            celdas.setValues([[(Number(act[0]) || 0) + 1, new Date().toISOString()]]);
+            ponerFilas_(celdas, [[(Number(act[0]) || 0) + 1, new Date().toISOString()]]);
           } finally { if (mio) lock.releaseLock(); }
         }
       } catch (e) { console.warn('abrirEnlace_ clic: ' + e); }

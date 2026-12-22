@@ -116,7 +116,7 @@ var SCHEMA_ = {
   ],
   'Sugerencias': ['at','code','apartment','property_name','text','status'],
   'Solicitudes': ['at','code','apartment','type','status','notified','admin_approved','token'],
-  'Facturas': ['at','code','apartment','checkin_date','nit','razon_social','comentario','deadline','status','factura_url'],
+  'Facturas': ['at','code','apartment','checkin_date','nit','razon_social','comentario','deadline','status','factura_url','origen'],
   'Invitados': ['at','code','apartment','guest_name','doc','id_number','entry_date','entry_time','needs_approval','status'],
   'PropiedadesInfo': ['updated_at','property_name','info_json'],
   /* Formularios reiniciados por el administrador: todo lo enviado ANTES de
@@ -240,7 +240,7 @@ function route_(e, method) {
       case 'flexAvailability': out = flexAvailability_(body); break;
       case 'listingAmenities': out = listingAmenities_(body); break;
       case 'listingPhoto':     out = listingPhoto_(body); break;
-      case 'invoiceRequest':   out = appendInvoice_(body); break;
+      case 'invoiceRequest':   out = appendInvoice_(body, __ses); break;
       case 'guestAccess':      out = appendGuestAccess_(body); break;
       case 'savePropertyInfo': out = savePropertyInfo_(body); break;
       case 'standardizeInstructions': out = standardizeInstructions_(body); break;
@@ -283,11 +283,11 @@ function route_(e, method) {
       case 'acortar':          out = acortarEnlace_(body, __ses); break;   // enlaces cortos (#488 T3, enlaces.js): con sesión o robot
       case 'enlace':           out = abrirEnlace_(body.codigo); break;     // pública: la usa 404.html
       case 'openLink':         out = openLink_(body); break;
-      case 'listInvoices':     out = { ok: true, invoices: listInvoices_(), fx: fxRate_() }; break;
+      case 'listInvoices':     out = { ok: true, invoices: listInvoices_(), fx: felFx_() }; break;
       case 'seguimientoAll':   out = seguimientoAll_(); break;
       case 'fxRate':           out = { ok: true, fx: fxRate_() }; break;
       case 'purgeAlerts':      out = purgeAlerts_(body); break;
-      case 'resolveInvoice':   out = resolveInvoice_(body); break;
+      case 'resolveInvoice':   out = resolveInvoice_(body, __ses); break;
       default:                 out = (/^lt[A-Z]/.test(action) && ltRoute_(action, body)) || (/^fel[A-Z]/.test(action) && felRuta_(action, body, __ses)) || { ok: false, error: 'unknown action: ' + action };
     }
   } catch (err) {
@@ -3132,10 +3132,15 @@ function ensureEarlyTrigger_() {
 /* ============================================================
    7 · ACCIONES DE HUÉSPED / ADMIN (bento + panel)
    ============================================================ */
+/* Lo que llega de afuera entra a la hoja como texto: con el apóstrofo delante, Google no lo toma como fórmula. */
+function textoHoja_(v, max) {
+  var t = String(v == null ? '' : v).slice(0, max || 49000);
+  return /^[\s]*[=+\-@']/.test(t) ? "'" + t : t;
+}
 function appendSimple_(sheetName, row) {
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName(sheetName);
   if (!sh) return { ok: false, error: 'no-sheet:' + sheetName };
-  sh.appendRow(row);
+  sh.appendRow(row.map(function (v) { return typeof v === 'string' ? textoHoja_(v) : v; }));
   return { ok: true };
 }
 
@@ -3292,7 +3297,7 @@ function listInvoices_() {
       if (r.amount) paid[normCode_(r.code)] = { amount: r.amount, currency: r.currency || 'USD' };
     });
   } catch (e) {}
-  var fx = fxRate_();
+  var fx = felFx_(), auto = felParaPanel_();   // el mismo cambio con el que sale la factura (facturasfel.js)
   var out = [];
   rows.forEach(function (r, i) {
     var status = String(r[8] || '');
@@ -3300,13 +3305,9 @@ function listInvoices_() {
     var p = paid[normCode_(r[1])] || null;
     var usd = null, gtq = null;
     if (p) {
-      if (String(p.currency).toUpperCase() === 'GTQ') {
-        gtq = p.amount;
-        usd = fx.rate ? p.amount / fx.rate : null;
-      } else {
-        usd = p.amount;
-        gtq = fx.rate ? p.amount * fx.rate : null;
-      }
+      var cent = felCentavosGtq_(p.amount, p.currency, fx.rate);
+      gtq = cent ? cent / 100 : null;
+      usd = String(p.currency).toUpperCase() === 'GTQ' ? p.amount / fx.rate : p.amount;
     }
     out.push({
       id: (r[0] ? new Date(r[0]).toISOString() : '') + '|' + String(r[1] || ''),
@@ -3318,14 +3319,17 @@ function listInvoices_() {
       amount: p ? p.amount : null, currency: p ? p.currency : '',
       amountUsd: usd != null ? Math.round(usd * 100) / 100 : null,
       amountGtq: gtq != null ? Math.round(gtq * 100) / 100 : null,
-      fxRate: fx.rate || null, fxSource: fx.source || '', fxDate: fx.date || ''
+      fxRate: fx.rate, fxSource: fx.source,
+      auto: auto({ codigo: normCode_(r[1]), entrada: toDateStr_(r[3]), nit: String(r[4] || '').replace(/^'/, '').trim(), nombre: String(r[5] || '').trim() })   // cómo va la factura automática
     });
   });
   return out;
 }
 
 /* action: 'done' (resuelta / archivada) | 'reopen' */
-function resolveInvoice_(body) {
+function resolveInvoice_(body, ses) {
+  // reabrir puede acabar en otra factura: pide administrador, y queda «reabierta», que nunca sale sola (facturasfel.js)
+  var reabre = body.action === 'reopen'; if (reabre && !felAdmin_(ses)) return { ok: false, error: 'forbidden' };
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas');
   if (!sh || sh.getLastRow() < 2) return { ok: false, error: 'not-found' };
   var headers = SCHEMA_['Facturas'];
@@ -3333,8 +3337,11 @@ function resolveInvoice_(body) {
   for (var i = 0; i < rows.length; i++) {
     var id = (rows[i][0] ? new Date(rows[i][0]).toISOString() : '') + '|' + String(rows[i][1] || '');
     if (id !== String(body.id || '')) continue;
-    sh.getRange(i + 2, 9).setValue(body.action === 'reopen' ? 'pendiente' : 'done');
-    return { ok: true };
+    var cod = rows[i][1], fila = i + 2;
+    return felConCandado_(function () {   // con candado: que no se cierre justo mientras sale la automática
+      var no = reabre ? '' : felNoCerrar_(cod); if (no) return { ok: false, error: no };
+      sh.getRange(fila, 9).setValue(reabre ? 'reabierta' : 'done'); return { ok: true };
+    }) || { ok: false, error: 'ocupado' };
   }
   return { ok: false, error: 'not-found' };
 }
@@ -3409,16 +3416,18 @@ function purgeAlerts_(body) {
   var n = 0;
   try {
     if (kind === 'invoices') {
-      var f = ss.getSheetByName('Facturas');
-      if (f && f.getLastRow() > 1) {
-        var rF = f.getRange(2, 1, f.getLastRow() - 1, 9), vF = rF.getValues();
-        for (var i = 0; i < vF.length; i++) {
-          var st = String(vF[i][8] || '');
-          if (st === 'lista' || st === 'enviada' || st === 'done') continue;
-          vF[i][8] = 'done'; n++;
+      felConCandado_(function () {   // con candado: que no archive una que está saliendo
+        var f = ss.getSheetByName('Facturas');
+        if (f && f.getLastRow() > 1) {
+          var rF = f.getRange(2, 1, f.getLastRow() - 1, 9), vF = rF.getValues(), autoF = felVivas_(felLeerSi_());
+          for (var i = 0; i < vF.length; i++) {
+            var st = String(vF[i][8] || '');
+            if (st === 'lista' || st === 'enviada' || st === 'done') continue;
+            var aF = autoF[normCode_(vF[i][1])]; if (aF && felResumen_(aF).ocupada) continue;   // ya emitida o en camino: no se archiva
+            f.getRange(i + 2, 9).setValue('done'); n++;
+          }
         }
-        rF.setValues(vF);
-      }
+      });
     } else if (kind === 'requests') {
       var s = ss.getSheetByName('Solicitudes');
       if (s && s.getLastRow() > 1) {
@@ -3451,9 +3460,10 @@ function purgeAlerts_(body) {
   try {
     var f = ss.getSheetByName('Facturas');
     if (f && f.getLastRow() > 1) {
-      f.getRange(2, 9, f.getLastRow() - 1, 1).getValues().forEach(function (r) {
-        var s = String(r[0] || '');
-        if (s !== 'lista' && s !== 'enviada' && s !== 'done') out.invoices++;
+      var auto = felVivas_(felLeerSi_());
+      f.getRange(2, 1, f.getLastRow() - 1, 9).getValues().forEach(function (r) {
+        var s = String(r[8] || '');
+        if (s !== 'lista' && s !== 'enviada' && s !== 'done' && !felSalio_(auto[normCode_(r[1])])) out.invoices++;   // la que ya salió sola no es un pendiente
       });
     }
   } catch (e) {}
@@ -3684,20 +3694,22 @@ function seguimientoAll_() {
   try { out.gacc = listGuestAccess_(); } catch (e) { out.gacc = []; }
   try { out.streaming = listStreaming_(); } catch (e) { out.streaming = []; }
   try { out.invoices = listInvoices_(); } catch (e) { out.invoices = []; }
-  try { out.fx = fxRate_(); } catch (e) { out.fx = null; }
+  out.fx = felFx_();
   try { out.storage = storageStats_(); } catch (e) { out.storage = null; }
   return out;
 }
 
-function appendInvoice_(b) {
+function appendInvoice_(b, ses) {
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas');
   if (!sh) return { ok: false, error: 'no-sheet:Facturas' };
   // deadline = 5 días hábiles después del check-in
-  var base = b.checkin ? new Date(b.checkin + 'T12:00:00') : new Date();
+  var entrada = /^\d{4}-\d{2}-\d{2}$/.test(b.checkin || '') && !isNaN(new Date(b.checkin + 'T12:00:00')) ? b.checkin : '', base = entrada ? new Date(entrada + 'T12:00:00') : new Date();
   var d = new Date(base.getTime()), added = 0;
   while (added < 5) { d.setDate(d.getDate() + 1); var day = d.getDay(); if (day !== 0 && day !== 6) added++; }
-  sh.appendRow([ nowISO_(), b.code || '', b.apartment || '', b.checkin || '',
-    "'" + (b.nit || ''), b.razon || '', b.comment || '', isoDate_(d), 'pendiente' ]);
+  // es pública: solo cuenta como comprobada con la firma del enlace de ESA reserva o con sesión de Hola (facturasfel.js)
+  var firma = String(b.sig || '').trim().toLowerCase(), origen = ses && (felPrincipal_(ses) || (ses.apps || {}).hola) ? 'sesion' : normCode_(b.code) && firma && firma === linkSig_(b.code) ? 'firma' : '';
+  sh.appendRow([ nowISO_(), textoHoja_(b.code, 40), textoHoja_(b.apartment, 120), entrada,
+    "'" + String(b.nit || '').slice(0, 60), textoHoja_(b.razon, 200), textoHoja_(b.comment, 1000), isoDate_(d), 'pendiente', '', origen ]);
   return { ok: true, deadline: isoDate_(d) };
 }
 
@@ -4188,6 +4200,18 @@ function guestEmailForCode_(code) {
   return '';
 }
 
+/* Para mandar una factura: el correo de la reserva solo si es uno y válido. El formulario es público, así que si los registros
+   traen correos distintos no se adivina: lo confirma una persona. */
+function correoUnico_(code) {
+  var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Formularios'), n = normCode_(code), w = SCHEMA_['Formularios'].length, l = [];
+  if (n && sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().forEach(function (r) {
+    if (normCode_(r[1]) !== n || String(r[w - 1] || '') === 'reiniciado') return;
+    var c = String(r[12] || r[11] || '').trim().toLowerCase(); if (c && l.indexOf(c) < 0) l.push(c);
+  });
+  if (!l.length) return { to: '', error: 'sin-correo-huesped' };
+  return l.length === 1 && /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[a-z]{2,}$/.test(l[0]) ? { to: l[0], error: '' } : { to: '', error: 'correo-por-confirmar' };
+}
+
 /* El correo «Tu factura está lista»: el mismo si la manda una persona (notifyInvoiceReady_) o sale sola (facturasfel.js). */
 function facturaCorreo_(to, code, apartment, att) {
   att = att || [];
@@ -4209,8 +4233,10 @@ function facturaCorreo_(to, code, apartment, att) {
    Drive y viaja adjunto en el correo. */
 function notifyInvoiceReady_(b) {
   var code = b.code || '';
-  var to = b.email || guestEmailForCode_(code);
-  if (!to) return { ok: false, error: 'sin-correo-huesped' };
+  // ya salió sola: se manda ESA factura; otra adjunta a mano no entra
+  if (felNoCerrar_(code)) return b.file ? { ok: false, error: 'factura-automatica' } : felMandar_(normCode_(code));
+  var unico = b.email ? { to: b.email } : correoUnico_(code), to = unico.to;
+  if (!to) return { ok: false, error: unico.error };
 
   // archivo adjunto (opcional)
   var att = [], fileUrl = '';

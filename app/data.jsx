@@ -1268,7 +1268,7 @@ const Backend = {
   },
   async resolveInvoice(payload) {
     if (this.isConnected()) {
-      try { await this.call("resolveInvoice", payload); return { ok: true }; } catch (e) {}
+      try { await this.call("resolveInvoice", payload); return { ok: true }; } catch (e) { return { ok: false, error: (e && e.message) || "backend-error" }; }
     }
     if (typeof loadStore !== "function") return { ok: true };
     const s = loadStore();
@@ -1284,9 +1284,13 @@ const Backend = {
     try { return await this.call("guestLink", { code, tile: tile || "", base: base || "" }); }
     catch (e) { return { ok: false, error: (e && e.message) || "backend-error" }; }
   },
+  // la firma del enlace con que entró el huésped: con ella un pedido suyo (la factura) llega comprobado
+  _firmas: {},
+  _guardarFirma(code, sig) { this._firmas[normCode(code)] = sig; try { localStorage.setItem("spacioam_firma_" + normCode(code), sig); } catch (e) {} },
+  firmaDe(code) { const k = normCode(code); try { return this._firmas[k] || localStorage.getItem("spacioam_firma_" + k) || ""; } catch (e) { return this._firmas[k] || ""; } },
   async openLink({ code, sig }) {
     if (this.isConnected()) {
-      try { const j = await this.call("openLink", { code, sig }); return { reservation: j.reservation || null }; } catch (e) { return { reservation: null, error: (e && e.message) || "bad-link" }; }
+      try { const j = await this.call("openLink", { code, sig }); if (j.reservation) this._guardarFirma(code, sig); return { reservation: j.reservation || null }; } catch (e) { return { reservation: null, error: (e && e.message) || "bad-link" }; }
     }
     return { reservation: findReservation(code) };
   },

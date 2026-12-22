@@ -2859,8 +2859,43 @@ function renderPropertyTree(names, renderProp, es, openKey, missingCount) {
 /* botón admin: adjuntar la factura y avisar al huésped.
    El archivo (PDF o imagen) viaja adjunto en el correo y queda guardado en la
    carpeta "Facturas" de Drive. Sin archivo, el aviso se envía igual. */
+/* Cómo va la factura automática (iv.auto, de facturasfel.js). «ocupada»: ya salió o está en camino, no se cierra a mano. */
+function invoiceAuto(iv, es) {
+  const a = iv.auto; if (!a) return null;
+  const T = {
+    por_emitir: ["Por emitir", "Queued"], emitiendo: ["Emitiendo", "Issuing"], por_confirmar: ["Por confirmar", "To confirm"],
+    emitida: ["Emitida", "Issued"], rechazada: ["Rechazada", "Rejected"], apartada: ["Apartada", "Set aside"],
+    anulando: ["Anulando", "Voiding"], anulada: ["Anulada", "Voided"], reemplazada: ["Cerrada a mano", "Closed by hand"], simulada: ["Saldría", "Would be issued"],
+  }[a.estado] || [a.estado, a.estado];
+  const nums = (a.numeros || []).map((n) => `${es ? "Serie" : "Series"} ${n.serie} · ${n.numero}`).join("  |  ");
+  return { ...a, titulo: (a.prueba ? (es ? "Prueba · " : "Test · ") : "") + T[es ? 0 : 1], bien: a.estado === "emitida" || a.estado === "simulada",
+    detalle: [nums, a.partes > 1 && (es ? `${a.partes} facturas` : `${a.partes} invoices`), a.motivo, a.estado === "emitida" && a.aviso && !/^mandada/.test(a.aviso) && `${es ? "Correo" : "Email"}: ${a.aviso}`].filter(Boolean).join(" · ") };
+}
+const invoicePendiente = (iv) => !(iv.auto && !iv.auto.prueba && iv.auto.estado === "emitida");
+/* Una apartada se destraba aquí, una por una, y solo la ve el administrador principal (el backend también lo exige). */
+function InvoiceApproveButton({ t, iv, auto, onDone }) {
+  const es = t.code === "es";
+  const [state, setState] = useStateAd("");   // "" | sending
+  const [err, setErr] = useStateAd("");
+  if (!auto || !auto.acepta || !isPrimaryAdmin(FotoLocal.quien())) return null;
+  const approve = () => {
+    if (!window.confirm((es ? "¿Emitir esta factura de todas formas?\n\n" : "Issue this invoice anyway?\n\n") + auto.motivo)) return;
+    setState("sending"); setErr("");
+    Backend.call("felAprobar", { codigo: iv.code, motivo: auto.motivo, ajustes: { [auto.acepta]: true } })
+      .then(() => { setState(""); if (onDone) onDone(); }).catch((e) => { setState(""); setErr((e && e.message) || t.hospFail); });
+  };
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
+      <button onClick={approve} disabled={state === "sending"} className="sp-btn"
+        style={{ background: C.white, color: C.negro, border: `1px solid ${C.grisCalido}`, borderRadius: 10, padding: "8px 14px",
+          fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.05em", cursor: "pointer" }}>{es ? "Aprobar y emitir" : "Approve & issue"}</button>
+      {err && <span style={{ fontFamily: C.sans, fontSize: 10.5, color: C.peach, letterSpacing: "0.02em" }}>{err}</span>}
+    </span>
+  );
+}
 function InvoiceNotifyButton({ t, iv, onDone }) {
   const es = t.code === "es";
+  const auto = invoiceAuto(iv, es), propia = !!(auto && auto.ocupada);
   const [state, setState] = useStateAd("");   // "" | sending | done | fail
   const [file, setFile] = useStateAd(null);   // { name, mime, data }
   const [err, setErr] = useStateAd("");
@@ -2876,20 +2911,25 @@ function InvoiceNotifyButton({ t, iv, onDone }) {
     fr.onerror = () => setErr(es ? "No pudimos leer el archivo." : "Couldn't read the file.");
     fr.readAsDataURL(f);
   };
+  const motivo = (m) => m === "sin-correo-huesped" ? (es ? "Esta reserva no tiene correo del huésped." : "No guest email on file.")
+    : m === "correo-por-confirmar" ? (es ? "Correo por confirmar: los registros de esta reserva traen correos distintos." : "Email to confirm: this booking's forms have different emails.")
+    : m === "factura-automatica" ? (es ? "Esta factura ya salió sola: no se adjunta otra." : "This invoice was already issued automatically.")
+    : propia && m ? m : "";
   const notify = () => {
     setState("sending"); setErr("");
     Backend.call("notifyInvoiceReady", { code: iv.code, apartment: iv.apartment, file: file || null })
       .then((r) => {
         if (r && r.ok) { setState("done"); if (onDone) setTimeout(onDone, 900); }
-        else { setState("fail"); setErr(r && r.error === "sin-correo-huesped" ? (es ? "Esta reserva no tiene correo del huésped." : "No guest email on file.") : ""); }
+        else { setState("fail"); setErr(motivo(r && r.error)); }
       })
-      .catch(() => setState("fail"));
+      .catch((e) => { setState("fail"); setErr(motivo(e && e.message)); });
   };
   if (state === "done") return <span style={{ fontFamily: C.sans, fontSize: 11, color: "#1F8A5B", letterSpacing: "0.02em", display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="check" size={14} color="#1F8A5B" /> {t.segInvoiceSent}</span>;
+  if (propia && auto.estado !== "emitida") return null;   // en camino: todavía no hay nada que mandar
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
       <input ref={inputRef} type="file" accept="application/pdf,image/*" onChange={pick} style={{ display: "none" }} />
-      {file ? (
+      {propia ? null : file ? (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, background: C.beige, border: `1px solid ${C.grisCalido}`, borderRadius: 999, padding: "6px 12px", maxWidth: 240 }}>
           <Icon name="factura" size={13} color={C.peach} />
           <span style={{ fontFamily: C.sans, fontSize: 10.5, color: C.negro, letterSpacing: "0.02em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</span>
@@ -2907,7 +2947,7 @@ function InvoiceNotifyButton({ t, iv, onDone }) {
       <button onClick={notify} disabled={state === "sending"} className="sp-btn"
         style={{ background: C.negro, color: C.alabaster, border: "none", borderRadius: 10, padding: "8px 14px",
           fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.05em", cursor: "pointer", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 7 }}>
-        <Icon name="mail" size={13} color={C.alabaster} /> {state === "sending" ? t.segInvoiceSending : (state === "fail" ? t.hospFail : (file ? (es ? "Enviar factura y marcar lista" : "Send invoice & mark ready") : t.segInvoiceReady))}
+        <Icon name="mail" size={13} color={C.alabaster} /> {state === "sending" ? t.segInvoiceSending : (state === "fail" ? t.hospFail : (propia ? (es ? "Enviar factura al huésped" : "Send invoice to guest") : file ? (es ? "Enviar factura y marcar lista" : "Send invoice & mark ready") : t.segInvoiceReady))}
       </button>
       {err && <span style={{ fontFamily: C.sans, fontSize: 10.5, color: C.peach, letterSpacing: "0.02em" }}>{err}</span>}
     </span>
@@ -3546,11 +3586,12 @@ function SeguimientoScreen({ t, roster, initialReqs, initialGacc, initialStrm })
         </section>
       )}
       <section>
-        {sectionHead("factura", t.segInvoices, (invoices || []).length)}
+        {sectionHead("factura", t.segInvoices, (invoices || []).filter(invoicePendiente).length)}
         {(invoices || []).length ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {(invoices || []).map((iv, i) => {
               const deadline = iv.deadline ? new Date(iv.deadline) : new Date((iv.at || Date.now()) + 5 * 86400000);
+              const auto = invoiceAuto(iv, es);
               const n2 = (v) => Number(v).toFixed(2);
               const money = (v) => Number(v).toLocaleString(es ? "es-GT" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
               return card(
@@ -3565,6 +3606,14 @@ function SeguimientoScreen({ t, roster, initialReqs, initialGacc, initialStrm })
                     </span>
                   </div>
 
+                  {auto && (
+                    <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px" }}>
+                      <span style={{ flexShrink: 0, fontFamily: C.sans, fontSize: 10, letterSpacing: "0.03em", fontWeight: 600, borderRadius: 999, padding: "5px 11px",
+                        color: auto.bien ? "#1F8A5B" : C.negro, background: auto.bien ? "rgba(31,138,91,.10)" : C.beige }}>{auto.titulo}</span>
+                      {auto.detalle && <span style={{ fontFamily: C.sans, fontSize: 11, color: C.tierra, letterSpacing: "0.02em", minWidth: 0 }}>{auto.detalle}</span>}
+                    </div>
+                  )}
+
                   {/* datos copiables de un toque */}
                   <div style={{ marginTop: 12, background: C.beige, borderRadius: 12, padding: "12px 14px", display: "flex", flexWrap: "wrap", gap: "10px 22px" }}>
                     <CopyVal t={t} label={es ? "Reserva" : "Code"} value={iv.code} />
@@ -3574,7 +3623,7 @@ function SeguimientoScreen({ t, roster, initialReqs, initialGacc, initialStrm })
                     {iv.comment && <CopyVal t={t} wide label={es ? "Descripción" : "Description"} value={iv.comment} />}
                     {iv.amountGtq != null && iv.fxRate && (
                       <span style={{ flex: "1 1 100%", fontFamily: C.sans, fontSize: 10, color: C.tierra, letterSpacing: "0.04em" }}>
-                        {(es ? "Tipo de cambio " : "Exchange rate ")}{Number(iv.fxRate).toFixed(5)}{iv.fxSource ? ` · ${iv.fxSource}` : ""}{iv.fxDate ? ` · ${iv.fxDate}` : ""}
+                        {(es ? "Tipo de cambio " : "Exchange rate ")}{String(iv.fxRate)}{iv.fxSource ? ` · ${iv.fxSource}` : ""}{iv.fxDate ? ` · ${iv.fxDate}` : ""}
                       </span>
                     )}
                     {iv.amountGtq == null && (
@@ -3585,7 +3634,8 @@ function SeguimientoScreen({ t, roster, initialReqs, initialGacc, initialStrm })
                   </div>
                   <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <InvoiceNotifyButton t={t} iv={iv} onDone={reloadInvoices} />
-                    {iv.id && (
+                    <InvoiceApproveButton t={t} iv={iv} auto={auto} onDone={reloadInvoices} />
+                    {iv.id && !(auto && auto.ocupada) && (
                       <button onClick={() => Backend.resolveInvoice({ id: iv.id, action: "done" }).then(reloadInvoices).catch(reloadInvoices)} className="sp-btn"
                         style={{ background: "transparent", color: C.tierra, border: `1px solid ${C.grisCalido}`, borderRadius: 10, padding: "8px 14px",
                           fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.05em", cursor: "pointer" }}>

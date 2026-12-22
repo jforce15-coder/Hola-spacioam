@@ -773,7 +773,7 @@ function FacturaContent({ t, res }) {
     const inv = store.invoices || [];
     inv.push({ code: res.code, apartment: res.apartment, checkin: res.checkin, nit, name, comment, at: Date.now(), status: "pending" });
     saveStore({ ...store, invoices: inv });
-    try { Backend.call && Backend.call("invoiceRequest", { code: res.code, checkin: res.checkin, nit, razon: name, comment }).catch(() => {}); } catch (e) {}
+    try { Backend.call && Backend.call("invoiceRequest", { code: res.code, sig: Backend.firmaDe(res.code), checkin: res.checkin, nit, razon: name, comment }).catch(() => {}); } catch (e) {}
     setSent(true);
   };
   if (sent) return (

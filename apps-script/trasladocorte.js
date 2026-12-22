@@ -33,7 +33,7 @@ function holaTomarActivadores() {
   var hay = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'quickSync'; });
   if (!hay) throw new Error('No quedó el activador quickSync: el viejo sigue atendiendo lo de fondo. Vuelve a correr holaTomarActivadores.');
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID), sh = ss.getSheetByName(HOLA_TRASLADO_HOJA_) || ss.insertSheet(HOLA_TRASLADO_HOJA_);
-  sh.getRange('A1:C1').setValues([['dueño', ScriptApp.getScriptId(), new Date().toISOString()]]);
+  ponerFilas_(sh.getRange('A1:C1'), [['dueño', ScriptApp.getScriptId(), new Date().toISOString()]]);
   sh.getRange('A2').setValue('El proyecto con este id atiende lo de fondo de Hola. Para volver al viejo, pon su id en B1.');
   CacheService.getScriptCache().remove('traslado_dueno');
   var n = {}; ScriptApp.getProjectTriggers().forEach(function (t) { var f = t.getHandlerFunction(); n[f] = (n[f] || 0) + 1; });

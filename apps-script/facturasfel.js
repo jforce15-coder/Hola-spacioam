@@ -28,7 +28,7 @@
      FEL_REAL_NIT · FEL_REAL_USUARIO · FEL_REAL_CLAVE            credenciales de producción
      FEL_EMISOR               JSON: {"nombre","direccion","postal","municipio","departamento","establecimiento":1}
      FEL_DESDE                AAAA-MM-DD: desde qué día salen solas. Un pedido hecho antes, o de una estadía que empezó antes, se aparta
-     SESION_EXIGIR            1 (la de sesion.js): sin ella cualquiera puede pedir la firma de una reserva; en «encendido» es obligatoria
+     SESION_EXIGIR            1 (la de sesion.js): en «encendido» es obligatoria, para que las acciones del panel pidan sesión
      FEL_AVISAR               1 = mandarle el PDF al huésped (de fábrica, no). Solo en «encendido»
    Ajustes con valor de fábrica: FEL_TC 7.41 · FEL_FRASES 1:1 · FEL_MAX_POR_PASADA 5 ·
      FEL_CF_TOPE 2500 (desde ese total, un CF se aparta; por confirmar con el contador; 0 = sin tope)
@@ -156,7 +156,7 @@ function felPedido_(comentario) {
    ajustes: lo que una persona aprobó: { nit, nombre, descripcion, partes, acepta_nombre, acepta_comentario, acepta_cancelada, acepta_pedido + visto }
    → { que: 'nada' | 'esperar' | 'consultar' | 'apartar' | 'emitir', motivo, nit, facturas: [...] } */
 function felEvaluar_(d) {
-  var ab = d.filas.filter(function (f) { return !FEL_CERRADOS_[f.estado]; }), r = d.reserva, a = d.ajustes || {}, cfg = d.cfg;
+  var ab = d.filas.filter(function (f) { return !FEL_CERRADOS_[f.estado]; }), r = d.reserva, a = (d.ajustes || {}).visto === felVisto_(d.filas) ? d.ajustes : {}, cfg = d.cfg;   // una aprobación solo vale para lo que se vio al darla
   var ap = function (m, acepta) { return { que: 'apartar', motivo: m, acepta: acepta || '' }; };   // acepta: la aprobación que la destraba
   if (!ab.length) return { que: 'nada' };
   if (ab.length < d.filas.length) return ap('Esta reserva ya tiene otra solicitud cerrada a mano: puede que ya tenga factura');
@@ -168,7 +168,7 @@ function felEvaluar_(d) {
   if (ab.some(function (f) { return f.estado === 'reabierta'; })) pq.push('Pedido reabierto');
   if (!ab.every(function (f) { return f.comprobado; })) pq.push('Pedido sin comprobar');
   if (!cfg.desde || r.checkin < cfg.desde || ab.some(function (f) { return !f.pedido || f.pedido < cfg.desde; })) pq.push('Es de antes de encender las facturas automáticas');
-  if (pq.length && !(a.acepta_pedido && a.visto === felVisto_(d.filas))) return ap(pq.join(' · ') + ': puede que ya tenga factura o que no la pidiera el huésped', 'acepta_pedido');
+  if (pq.length && !a.acepta_pedido) return ap(pq.join(' · ') + ': puede que ya tenga factura o que no la pidiera el huésped', 'acepta_pedido');
   if (r.checkout > d.hoy) return { que: 'esperar', motivo: 'La estadía termina el ' + r.checkout };
   var total = felCentavosGtq_(r.amount, r.currency, cfg.tc);
   if (!total) return ap(r.amount ? 'La moneda de la reserva no es quetzales ni dólares' : 'La reserva no tiene el monto que pagó el huésped');
@@ -228,6 +228,10 @@ function felCuentan_(l) {
   return l.filter(function (p) { return p.comprobado || FEL_CERRADOS_[p.estado] || p.estado === 'reabierta'; });
 }
 /* Lo que la persona tenía a la vista al aprobar: si después llega otro pedido o cambia, su aprobación ya no vale. */
+function felVistoDe_(cod) { return felVisto_(felCuentan_(felPedidos_().filter(function (p) { return p.codigo === cod; }))); }
+function felVistos_() {   // { codigo: visto } de todos los pedidos, con una sola lectura
+  var g = {}; felPedidos_().forEach(function (p) { (g[p.codigo] = g[p.codigo] || []).push(p); }); Object.keys(g).forEach(function (k) { g[k] = felVisto_(felCuentan_(g[k])); }); return g;
+}
 function felVisto_(l) { return felHash_(l.map(function (p) { return [p.nit, p.nombre, p.comentario, p.estado]; })); }
 
 /* ── La puerta al certificador (felcertificador.js) ── Nada de este archivo lo llama sin pasar por aquí.
@@ -249,7 +253,7 @@ function felCert_(cfg) {
 /* ── La hoja FacturasFEL ── */
 function felHoja_() {
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID), sh = ss.getSheetByName(FEL_HOJA_);
-  if (!sh) { sh = ss.insertSheet(FEL_HOJA_); sh.getRange(1, 1, 1, FEL_COLS_.length).setValues([FEL_COLS_]); sh.setFrozenRows(1); }
+  if (!sh) { sh = ss.insertSheet(FEL_HOJA_); ponerFilas_(sh.getRange(1, 1, 1, FEL_COLS_.length), [FEL_COLS_]); sh.setFrozenRows(1); }
   return sh;
 }
 function felLeer_(sh) {
@@ -259,11 +263,11 @@ function felLeer_(sh) {
   });
 }
 /* Todo se guarda como texto: un NIT con ceros o un nombre que empieza con «=» queda tal cual. */
-function felFila_(o) { return FEL_COLS_.map(function (c) { return textoHoja_(o[c]); }); }
+function felFila_(o) { return FEL_COLS_.map(function (c) { return o[c] == null ? '' : String(o[c]); }); }
 function felEscribir_(sh, o) {
   o.actualizada_el = nowISO_();
   var fila = o.fila || sh.getLastRow() + 1, r = sh.getRange(fila, 1, 1, FEL_COLS_.length);
-  r.setNumberFormat('@'); r.setValues([felFila_(o)]); o.fila = fila;
+  r.setNumberFormat('@'); ponerFilas_(r, [felFila_(o)]); o.fila = fila;
 }
 function felConCandado_(fn) {
   var l = LockService.getScriptLock(); if (!l.tryLock(20000)) return null;
@@ -284,18 +288,20 @@ function felPedidos_() {
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas'); if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, SCHEMA_['Facturas'].length).getValues().map(function (r, i) {
     var t = function (v) { return String(v == null ? '' : v).replace(/^'/, '').trim(); };
-    return { fila: i + 2, codigo: normCode_(r[1]), entrada: toDateStr_(r[3]), nit: t(r[4]), nombre: t(r[5]), comentario: t(r[6]), estado: t(r[8]).toLowerCase(),
+    return { fila: i + 2, id: String(r[0] && isFinite(new Date(r[0])) ? new Date(r[0]).toISOString() : r[0]) + '|' + r[1], codigo: normCode_(r[1]), entrada: toDateStr_(r[3]), nit: t(r[4]), nombre: t(r[5]), comentario: t(r[6]), estado: t(r[8]).toLowerCase(),
       pedido: isNaN(new Date(r[0] || NaN)) ? '' : Utilities.formatDate(new Date(r[0]), FEL_TZ_, 'yyyy-MM-dd'), comprobado: /^(firma|sesion)$/.test(t(r[10])) };
   }).filter(function (p) { return p.codigo || p.nit || p.nombre; });
 }
+function felPonerPedido_(fila, estado, url) {
+  var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas'); sh.getRange(fila, 9).setValue(estado); if (url) sh.getRange(fila, 10).setValue(url);
+}
 /* nit: el de la factura que salió. Un pedido sin comprobar que pide otro NIT no se da por hecho. */
 function felMarcarPedidos_(codigo, estado, url, tambienLista, nit) {
-  var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas');
   var l = felPedidos_().filter(function (p) { return p.codigo === codigo; }), van = felCuentan_(l);
   l.forEach(function (p) {
     if (nit && van.indexOf(p) < 0 && felIdentidad_(p.nit).id !== nit) return;
     if ((FEL_CERRADOS_[p.estado] && !(tambienLista && p.estado === 'lista'))) return;
-    sh.getRange(p.fila, 9).setValue(estado); if (url) sh.getRange(p.fila, 10).setValue(url);
+    felPonerPedido_(p.fila, estado, url);
   });
 }
 function felGrupo_(p) { return p.codigo || 'SIN-' + felHash_([p.nit, p.nombre, p.entrada]); }   // sin reserva: por lo que dice el pedido
@@ -328,7 +334,7 @@ function felProceso_() {
     suyas = suyas.filter(function (x) { return Number(x.version) === ver; });   // solo la versión viva
     var hechas = suyas.filter(function (x) { return x.parte; });
     if (hechas.length) { felRepetida_(cfg, cod, grupos[cod].filter(function (p) { return !FEL_CERRADOS_[p.estado]; }), hechas, suyas); return; }
-    var prev = suyas.filter(function (x) { return /\|apartada$/.test(x.clave); })[0], ajustes = {}; try { ajustes = JSON.parse(prev && prev.ajustes || '{}'); } catch (e) {}
+    var prev = suyas.filter(function (x) { return /\|apartada$/.test(x.clave); })[0], ajustes = {}; try { ajustes = JSON.parse(prev && prev.ajustes || '{}'); } catch (e) {} if (ajustes.visto !== felVisto_(cuentan)) ajustes = {};
     var reserva = cod.indexOf('SIN-') === 0 ? null : findInReservasSheet_(cod);
     var huella = felHash_([felVisto_(cuentan), cuentan.map(function (p) { return [p.comprobado, p.pedido]; }), reserva && [reserva.status, reserva.amount, reserva.currency, reserva.checkin, reserva.checkout], ajustes, cfg.tc, cfg.extranjero, cfg.cfTope, cfg.desde]);
     if (prev && prev.huella === huella && (prev.estado === 'apartada' || prev.estado === 'simulada')) { out[prev.estado + 's']++; return; }   // nada cambió
@@ -379,7 +385,7 @@ function felPreparar_(cfg, cod, facturas, prev) {
         nit: f.nit, tipo_id: f.tipo_id, nombre: f.nombre, descripcion: f.descripcion, total_gtq: (f.centavos / 100).toFixed(2), actualizada_el: nowISO_() };
     });
     var rg = sh.getRange(sh.getLastRow() + 1, 1, nuevas.length, FEL_COLS_.length);   // todas las partes en una sola escritura: nunca media factura dividida
-    rg.setNumberFormat('@'); rg.setValues(nuevas.map(felFila_));
+    rg.setNumberFormat('@'); ponerFilas_(rg, nuevas.map(felFila_));
     if (ap) { ap.estado = 'resuelta'; felEscribir_(sh, ap); }
     return nuevas.map(function (o) { return o.clave; });
   }) || [];
@@ -443,12 +449,12 @@ function felCerrar_(cfg, cod, version) {
   felMandar_(cod);
 }
 /* Le manda al huésped los PDF de su factura ya emitida: sola (FEL_AVISAR) o con el botón del panel (notifyInvoiceReady_).
-   Siempre al correo que dio en su registro. Se anota antes de mandar: dos toques seguidos son un correo. */
+   Siempre a un correo comprobado o confirmado (correosDe_). Se anota antes de mandar: dos toques seguidos son un correo. */
 function felMandar_(cod) {
   var l = felVivas_(felLeerSi_())[cod] || []; l = l.filter(function (x) { return x.parte; });
   if (!l.length || l.length !== Number(l[0].partes) || !l.every(function (x) { return x.estado === 'emitida'; })) return { ok: false, error: 'La factura todavía no está emitida' };
   if (!l.every(function (x) { return x.pdf_url; })) return { ok: false, error: 'Falta bajar el PDF: sale en la próxima pasada' };
-  var c = correoUnico_(cod), to = c.to; if (!to) { felPasar_(l[0].clave, ['emitida'], { aviso: c.error === 'correo-por-confirmar' ? 'correo por confirmar' : 'sin correo del huésped' }); return { ok: false, error: c.error }; }
+  var c = correosDe_()(cod), to = c.to; if (!to) { felPasar_(l[0].clave, ['emitida'], { aviso: 'correo por confirmar' }); return { ok: false, error: c.error }; }
   var mio = felConCandado_(function () {
     var sh = felHoja_(), x = felLeer_(sh).filter(function (y) { return y.clave === l[0].clave; })[0];
     if (!x || x.estado !== 'emitida' || /^mandad?/.test(x.aviso)) return null;
@@ -515,18 +521,18 @@ function felRuta_(accion, b, ses) {
 }
 function felEstado_(cfg) {
   var l = felLeerSi_().filter(function (x) { return x.estado !== 'resuelta' && (cfg.modo === 'apagado' || x.ambiente === cfg.modo); }), n = {};
-  l.forEach(function (x) { n[x.estado] = (n[x.estado] || 0) + 1; });
-  return { ok: true, modo: cfg.modo, falta: cfg.falta, avisar: cfg.avisar, cuenta: n, facturas: l.map(function (x) { return { clave: x.clave, codigo: x.codigo, estado: x.estado, motivo: x.motivo, nombre: x.nombre, total: x.total_gtq, uuid: x.uuid, serie: x.serie, numero: x.numero, pdf: x.pdf_url, aviso: x.aviso }; }) };
+  l.forEach(function (x) { n[x.estado] = (n[x.estado] || 0) + 1; }); var vistos = felVistos_();
+  return { ok: true, modo: cfg.modo, falta: cfg.falta, avisar: cfg.avisar, cuenta: n, facturas: l.map(function (x) { return { clave: x.clave, codigo: x.codigo, estado: x.estado, motivo: x.motivo, visto: vistos[x.codigo] || '', nombre: x.nombre, total: x.total_gtq, uuid: x.uuid, serie: x.serie, numero: x.numero, pdf: x.pdf_url, aviso: x.aviso }; }) };
 }
-/* Resuelve una apartada: { codigo, ajustes: { nit, nombre, descripcion, partes, acepta_nombre, acepta_comentario, acepta_cancelada, acepta_pedido } }.
+/* Resuelve una apartada: { codigo, visto (el que da el panel o felEstado), ajustes: { nit, nombre, descripcion, partes, acepta_nombre, acepta_comentario, acepta_cancelada, acepta_pedido } }.
    Se suma a lo ya aprobado y la emite la próxima pasada. */
 function felAprobar_(cfg, b, quien) {
   var a = b.ajustes || {}, ok = {}, cod = normCode_(b.codigo); ['nit', 'nombre', 'descripcion', 'partes', 'acepta_nombre', 'acepta_comentario', 'acepta_cancelada', 'acepta_pedido'].forEach(function (k) { if (a[k]) ok[k] = a[k]; });
   if (!Object.keys(ok).length) return { ok: false, error: 'Di qué se aprueba' };
   var x = felLeer_(felHoja_()).filter(function (y) { return y.ambiente === cfg.modo && y.codigo === cod && y.estado === 'apartada' && /\|apartada$/.test(y.clave); }).slice(-1)[0], antes = {};
   if (!x) return { ok: false, error: 'Esa reserva no está apartada' };
-  if (b.motivo && b.motivo !== x.motivo) return { ok: false, error: 'El motivo cambió: vuelve a mirarla' };
-  ok.visto = felVisto_(felCuentan_(felPedidos_().filter(function (p) { return p.codigo === cod; }))); ok.por = quien;
+  ok.visto = felVistoDe_(cod); ok.por = quien;
+  if (b.visto !== ok.visto || (b.motivo && b.motivo !== x.motivo)) return { ok: false, error: 'El pedido cambió desde que lo miraste: vuelve a abrirlo' };
   try { antes = JSON.parse(x.ajustes || '{}'); } catch (e) {} if (antes.visto !== ok.visto) antes = {};
   return felPasar_(x.clave, ['apartada'], { ajustes: JSON.stringify(Object.assign(antes, ok)), motivo: 'Aprobada: sale en la próxima pasada', acepta: '' }) ? { ok: true } : { ok: false, error: 'ocupado' };
 }
@@ -573,7 +579,7 @@ function felReemitir_(cfg, b) {
     var v = String(Math.max.apply(null, l.map(function (y) { return Number(y.version); })) + 1);
     l.forEach(function (y) { if (y.estado === 'rechazada') { y.estado = 'reemplazada'; felEscribir_(sh, y); } });
     felEscribir_(sh, { clave: [cfg.modo, cod, v, 'apartada'].join('|'), ambiente: cfg.modo, codigo: cod, version: v, estado: 'apartada', motivo: 'Se vuelve a hacer',
-      ajustes: JSON.stringify(Object.assign({}, b.ajustes, { acepta_pedido: true, visto: felVisto_(felCuentan_(felPedidos_().filter(function (p) { return p.codigo === cod; }))) })) });
+      ajustes: JSON.stringify(Object.assign({}, b.ajustes, { acepta_pedido: true, visto: felVistoDe_(cod) })) });
     return { ok: true };
   }) || { ok: false, error: 'ocupado' };
 }

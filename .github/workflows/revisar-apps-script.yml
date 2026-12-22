@@ -17,6 +17,7 @@ on:
       - ".github/registro-recepcion.js"
       - ".github/ficha-propiedad.js"
       - ".github/facturas-fel.js"
+      - ".github/hoja-segura.js"
       - "app/**"
       - "build/**"
       - "index.html"
@@ -60,6 +61,10 @@ jobs:
       - name: Facturas automáticas (FEL), nunca dos veces la misma, apagadas de fábrica (dobles, sin internet)
         # 22-dic-2026: una factura emitida dos veces es un problema con la SAT; aquí se prueba cada forma en que podría pasar.
         run: node .github/facturas-fel.js apps-script
+
+      - name: Lo de afuera entra a la hoja como texto, y el registro del huésped se guarda igual (dobles, sin internet)
+        # 22-dic-2026: un «=…» escrito en un formulario público se volvía fórmula en la hoja con los datos de todos.
+        run: node .github/hoja-segura.js apps-script
 
       - name: JSON y .clasp.json
         run: |

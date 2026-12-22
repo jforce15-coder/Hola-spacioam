@@ -1554,7 +1554,7 @@ const Backend = {
     let last = null;
     for (let i = 0; i < 3; i++) {
       try {
-        const r = await this.call("submitForm", { reservation, form });
+        const r = await this.call("submitForm", { reservation, form, sig: this.firmaDe(reservation && reservation.code) });
         if (r && r.ok !== false) return r;
         last = r;
       } catch (e) { last = { ok: false, error: String((e && e.message) || e) }; }

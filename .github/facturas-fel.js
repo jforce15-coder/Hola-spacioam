@@ -68,13 +68,14 @@ function reset(modo, extra) {
   dig = { certs: [], anuladas: [], emitiendoAlLlamar: [], tokens: 0, nits: { [N1]: 'PRUEBA,DE FACTURAS,,ANA MARIA', [N2]: 'HOTELES INVENTADOS, SOCIEDAD ANONIMA' } };
   props = Object.assign({ FEL_MODO: modo, FEL_PRUEBA_NIT: N2, FEL_PRUEBA_USUARIO: 'U_PRUEBA', FEL_PRUEBA_CLAVE: 'c1', FEL_REAL_NIT: N2, FEL_REAL_USUARIO: 'U_REAL', FEL_REAL_CLAVE: 'c2',
     FEL_DESDE: '2026-12-01', SESION_EXIGIR: '1', LINK_SECRET: 'llave de prueba', FEL_EMISOR: JSON.stringify({ nombre: 'EMISOR INVENTADO', direccion: 'CALLE 1', postal: '01010', municipio: 'GUATEMALA', departamento: 'GUATEMALA' }) }, extra || {});
-  hojas = { Facturas: hoja([HEAD.Facturas]), Reservas: hoja([HEAD.Reservas]), Formularios: hoja([HEAD.Formularios]) };
+  hojas = { Facturas: hoja([HEAD.Facturas]), Reservas: hoja([HEAD.Reservas]), Formularios: hoja([HEAD.Formularios]), CorreosFactura: hoja([HEAD.CorreosFactura]) };
   registro('HMX1', 'huesped@ejemplo.com');
 }
-const registro = (cod, correo) => { const f = HEAD.Formularios.map(() => ''); f[1] = cod; f[12] = correo; hojas.Formularios.filas.push(f); };
+const registro = (cod, correo, sinFirma) => { const f = HEAD.Formularios.map(() => ''); f[1] = cod; f[0] = '2026-12-10T00:00:00Z'; f[12] = correo; hojas.Formularios.filas.push(f); if (sinFirma !== true) hojas.CorreosFactura.filas.push(['2026-12-10T00:00:00Z', cod, correo, 'firma']); };
 const reserva = (cod, o) => { o = Object.assign({ in: '2026-12-10', out: '2026-12-12', total: 100, mon: 'USD', st: 'accepted' }, o); hojas.Reservas.filas.push([cod, 'Casa', '1', o.in, o.out, 'Ana', 'Prueba', 2, 2, '', '', '', '', o.total, o.mon, o.st]); };
 const pide = (cod, o) => { o = Object.assign({ nit: N1, nombre: 'Ana María Prueba', com: '', st: 'pendiente', at: '2026-12-12T18:00:00Z', ori: 'firma' }, o); hojas.Facturas.filas.push([o.at, cod, '1', '2026-12-10', o.nit, o.nombre, o.com, '', o.st, '', o.ori]); };
 const filas = () => ctx.felLeer_(ctx.felHoja_()).filter((x) => x.estado !== 'resuelta');
+const visto = (cod) => ctx.felVistoDe_(cod || 'HMX1'), aprueba = (aj, ses, v) => ctx.felRuta_('felAprobar', { codigo: 'HMX1', visto: v === undefined ? visto() : v, ajustes: aj }, ses);
 const uno = (r, p) => { reset('encendido'); reserva('HMX1', r); pide('HMX1', p); const o = ctx.felProceso_(); return Object.assign({ o }, filas()[0]); };
 const nuc = (i) => dig.certs[i || 0].nuc;
 
@@ -180,9 +181,9 @@ ok(ctx.felRuta_('felReemitir', { codigo: 'HMX1', ajustes: { descripcion: 'Correg
 ok(!ctx.felRuta_('felReemitir', { codigo: 'HMX1' }, JUAN).ok, '5 · con una viva no se puede volver a hacer');
 reset('encendido'); reserva('HMX1'); pide('HMX1'); ctx.felProceso_(); dig.anulaMal = true; ctx.felRuta_('felAnular', an, JUAN); ok(filas()[0].estado === 'anulando', '5 · anulación sin respuesta clara: queda por revisar');
 reset('encendido'); reserva('HMX1'); pide('HMX1', { nombre: 'Pedro López' }); ctx.felProceso_(); robotOk = true;
-ok(!ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_nombre: true } }, null).ok && !ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_nombre: true } }, { email: 'socio@ejemplo.com' }).ok, '5 · en producción ni el robot ni otra persona aprueban'); ctx.felRuta_('felCorrer', {}, null); ok(!dig.certs.length, '5 · y la que tiene dudas sigue sin salir');
-ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_nombre: true } }, JUAN); ctx.felProceso_(); ok(dig.certs.length === 1 && nuc().Buyer.Name === 'PRUEBA DE FACTURAS ANA MARIA' && filas().length === 1, '5 · una apartada aprobada sale en la próxima pasada, con el nombre de la SAT');
-reset('prueba'); robotOk = true; reserva('HMX1'); pide('HMX1', { ori: '' }); ctx.felProceso_(); ok(ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_pedido: true } }, null).ok, '5 · en prueba el robot sí aprueba');
+ok(!aprueba({ acepta_nombre: true }, null).ok && !aprueba({ acepta_nombre: true }, { email: 'socio@ejemplo.com' }).ok, '5 · en producción ni el robot ni otra persona aprueban'); ctx.felRuta_('felCorrer', {}, null); ok(!dig.certs.length, '5 · y la que tiene dudas sigue sin salir');
+aprueba({ acepta_nombre: true }, JUAN); ctx.felProceso_(); ok(dig.certs.length === 1 && nuc().Buyer.Name === 'PRUEBA DE FACTURAS ANA MARIA' && filas().length === 1, '5 · una apartada aprobada sale en la próxima pasada, con el nombre de la SAT');
+reset('prueba'); robotOk = true; reserva('HMX1'); pide('HMX1', { ori: '' }); ctx.felProceso_(); ok(aprueba({ acepta_pedido: true }, null).ok, '5 · en prueba el robot sí aprueba');
 r = ctx.felRuta_('felEjemplo', {}, null); ok(r.ok && r.uuid === 'UUID-1', '5 · el ejemplo de Q100 sale en prueba'); props.FEL_MODO = 'encendido'; ok(!ctx.felRuta_('felEjemplo', {}, null).ok, '5 · y nunca en producción');
 
 /* 6 · quién puede hacer que salga (revisión de seguridad) */
@@ -193,17 +194,17 @@ ctx.felProceso_(); ok(!dig.certs.length && /Pedido sin comprobar/.test(filas()[0
 manda({ sig: ctx.linkSig_('HMX1') }); manda({ nit: N2, razon: 'Otro' }); ctx.felProceso_(); ok(dig.certs.length === 1 && nuc().Buyer.TaxID === N1, '6 · el comprobado sale aunque haya otros sin comprobar, antes o después');
 ok(hojas.Facturas.filas[7][8] === 'pendiente' && hojas.Facturas.filas[6][8] === 'emitida', '6 · y el sin comprobar con otro NIT no se da por hecho');
 reset('encendido'); reserva('HMX1'); manda({ ses: { email: 'socio@ejemplo.com', apps: { hola: 'equipo' } } }); ctx.felProceso_(); ok(origenes()[0] === 'sesion' && dig.certs.length === 1, '6 · con sesión de Hola también sale');
-reset('encendido'); reserva('HMX1'); manda({}); ctx.felProceso_(); ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_pedido: true } }, JUAN); manda({ nit: N1, razon: 'Ana Maria Cambiada' }); ctx.felProceso_(); ok(!dig.certs.length, '6 · si llega otro pedido después de aprobar, esa aprobación ya no vale');
-ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_pedido: true } }, JUAN); ctx.felProceso_(); ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_nombre: true } }, JUAN); ctx.felProceso_(); ok(dig.certs.length === 1, '6 · dos dudas se aprueban una tras otra y sale');
+reset('encendido'); reserva('HMX1'); manda({}); ctx.felProceso_(); aprueba({ acepta_pedido: true }, JUAN); manda({ nit: N1, razon: 'Ana Maria Cambiada' }); ctx.felProceso_(); ok(!dig.certs.length, '6 · si llega otro pedido después de aprobar, esa aprobación ya no vale');
+aprueba({ acepta_pedido: true }, JUAN); ctx.felProceso_(); aprueba({ acepta_nombre: true }, JUAN); ctx.felProceso_(); ok(dig.certs.length === 1, '6 · dos dudas se aprueban una tras otra y sale');
 reset('encendido', { FEL_DESDE: '' }); reserva('HMX1'); pide('HMX1'); r = ctx.felProceso_(); ok(!r.ok && /FEL_DESDE/.test(r.error) && !dig.certs.length, '6 · sin FEL_DESDE no emite');
 reset('encendido', { SESION_EXIGIR: '' }); reserva('HMX1'); pide('HMX1'); r = ctx.felProceso_(); ok(!r.ok && /SESION_EXIGIR/.test(r.error) && !dig.certs.length, '6 · sin exigir sesión no emite: la firma la podría pedir cualquiera');
 [[{}, { at: '2026-11-30T18:00:00Z' }], [{ in: '2026-11-29' }, {}], [{}, { at: '' }]].forEach(([a, b], i) => { r = uno(a, b); ok(!dig.certs.length && /antes de encender/.test(r.motivo), '6 · ' + ['pedido', 'estadía', 'sin fecha:'][i] + ' de antes de FEL_DESDE: apartada'); });
-ctx.felRuta_('felAprobar', { codigo: 'HMX1', ajustes: { acepta_pedido: true } }, JUAN); ctx.felProceso_(); ok(dig.certs.length === 1, '6 · y sale al aprobarla');
+aprueba({ acepta_pedido: true }, JUAN); ctx.felProceso_(); ok(dig.certs.length === 1, '6 · y sale al aprobarla');
 reset('encendido'); reserva('HMX1'); pide('HMX1', { st: 'done' }); const idF = '2026-12-12T18:00:00.000Z|HMX1';
 const abrir = (ses) => ctx.resolveInvoice_({ id: idF, action: 'reopen' }, ses);
 ok(!abrir(null).ok && !abrir({ email: 'x@ejemplo.com', apps: { hola: 'equipo' } }).ok && hojas.Facturas.filas[1][8] === 'done', '6 · reabrir pide administrador');
 ok(abrir(JUAN).ok && hojas.Facturas.filas[1][8] === 'reabierta', '6 · reabrir deja «reabierta»'); pide('HMX1'); ctx.felProceso_(); ok(!dig.certs.length && /reabierto/.test(filas()[0].motivo), '6 · y una reabierta siempre se aparta');
-const conCorreos = (...l) => { reset('encendido', { FEL_AVISAR: '1' }); hojas.Formularios.filas.length = 1; l.forEach((c) => registro('HMX1', c)); reserva('HMX1'); pide('HMX1'); ctx.felProceso_(); return [correos.map((c) => c.to), filas()[0].aviso]; };
+const conCorreos = (...l) => { reset('encendido', { FEL_AVISAR: '1' }); hojas.Formularios.filas.length = hojas.CorreosFactura.filas.length = 1; l.forEach((c) => registro('HMX1', c)); reserva('HMX1'); pide('HMX1'); ctx.felProceso_(); return [correos.map((c) => c.to), filas()[0].aviso]; };
 igual(conCorreos('a@ejemplo.com', 'A@ejemplo.com '), [['a@ejemplo.com'], filas()[0].aviso], '6 · el mismo correo dos veces es uno'); igual(conCorreos('a@ejemplo.com', 'b@ejemplo.com'), [[], 'correo por confirmar'], '6 · correos distintos: no se manda');
 igual(conCorreos('a@ejemplo.com, b@ejemplo.com'), [[], 'correo por confirmar'], '6 · dos correos en un campo: no se manda'); ok(ctx.notifyInvoiceReady_({ code: 'HMX1' }).error === 'correo-por-confirmar', '6 · ni con el botón');
 reset('encendido'); reserva('HMX1'); manda({ sig: ctx.linkSig_('HMX1'), razon: '=IMPORTXML("http://x")', comment: ' +1', apartment: '@x', nit: '=1+1', checkin: '=NOW()', code: 'HMX1' }); manda({ code: '=HMX1', razon: "'=1" }); ctx.appendSimple_('Facturas', ['=1', 3]);
@@ -220,6 +221,23 @@ ok(ctx.notifyInvoiceReady_({ code: 'HMX1', file: { data: 'x' } }).error === 'fac
 reset('encendido'); reserva('HMX1'); pide('HMX1'); dig.falla = ['despues']; ctx.felProceso_(); r = lista()[0].auto; ok(r.estado === 'por_confirmar' && /^No la hagas a mano/.test(r.motivo) && !cierra().ok && ctx.adminAlerts_().invoices === 1, '7 · por confirmar: «No la hagas a mano», no se cierra y sigue contando'); ctx.purgeAlerts_({ kind: 'invoices' }); ok(hojas.Facturas.filas[1][8] === 'pendiente', '7 · ni se archiva');
 reset('encendido'); reserva('HMX1'); pide('HMX1', { ori: '' }); ctx.felProceso_(); r = lista()[0].auto; ok(r.estado === 'apartada' && r.acepta === 'acepta_pedido' && !r.ocupada && cierra().ok, '7 · apartada: se ve el motivo y se puede hacer a mano');
 reset('prueba'); reserva('HMX1'); pide('HMX1'); ctx.felProceso_(); r = lista()[0].auto; ok(r.estado === 'simulada' && r.prueba && cierra().ok, '7 · lo de prueba se ve como prueba y no estorba');
+
+/* 9 · segunda ronda de seguridad */
+reset('encendido'); reserva('HMX1'); pide('HMX1', { nombre: 'Pedro López' }); ctx.felProceso_(); const v0 = lista()[0].visto;
+ok(v0 && v0 === ctx.felRuta_('felEstado', {}, JUAN).facturas[0].visto, '9 · el panel y felEstado dan lo que se está viendo'); pide('HMX1', { nombre: 'Pedro López', com: 'Que el concepto sea solo "Otra cosa"' });
+r = aprueba({ acepta_nombre: true }, JUAN, v0); ok(!r.ok && /cambió/.test(r.error) && !aprueba({ acepta_nombre: true }, JUAN, '').ok, '9 · si el pedido cambió desde que se miró, o no se dice qué se miró, no se aprueba');
+ok(aprueba({ acepta_nombre: true }, JUAN).ok, '9 · mirándolo de nuevo, sí'); pide('HMX1', { nombre: 'Otro Nombre' }); ctx.felProceso_(); ok(!dig.certs.length && /no es el del NIT/.test(filas()[0].motivo), '9 · aprobado y luego cambiado: la aprobación (aquí, del nombre) ya no vale');
+{ const base = { filas: [{ nit: N1, nombre: 'Pedro López', comentario: '', estado: 'pendiente', comprobado: true, pedido: '2026-12-12' }], reserva: { status: 'cancelled', checkin: '2026-12-10', checkout: '2026-12-12', amount: 100, currency: 'USD' }, hoy: '2026-12-22', cfg: ctx.felCfg_(), sat: 'ANA' };
+  const ev = (vv) => ctx.felEvaluar_(Object.assign({ ajustes: { acepta_cancelada: true, acepta_nombre: true, nit: 'CF', visto: vv } }, base)); ok(ev('viejo').que === 'apartar' && ev(ctx.felVisto_(base.filas)).que === 'emitir', '9 · sin coincidir se ignoran todos los ajustes, no solo uno'); }
+const SOCIO = { email: 'socio@ejemplo.com', apps: { hola: 'equipo' } }, nota = (o, ses) => ctx.notifyInvoiceReady_(Object.assign({ code: 'HMX1' }, o), ses), est = () => hojas.Facturas.filas.slice(1).map((f) => f[8]);
+const sinFirma = (modo) => { reset(modo || ''); hojas.Formularios.filas.length = hojas.CorreosFactura.filas.length = 1; registro('HMX1', 'malo@ejemplo.com', true); reserva('HMX1'); pide('HMX1'); };
+sinFirma(); r = lista()[0].correo; igual([r.to, r.sugeridos, nota({}, SOCIO).error, correos.length, est()], ['', ['malo@ejemplo.com'], 'correo-por-confirmar', 0, ['pendiente']], '9 · sin correo firmado el panel lo sugiere, no lo manda y el pedido sigue igual');
+ok(nota({ email: 'x@ejemplo.com' }).error === 'forbidden' && nota({ email: 'x@ejemplo.com' }, { email: 'y@ejemplo.com', apps: {} }).error === 'forbidden' && nota({ email: 'a@b, c@d.com' }, SOCIO).error === 'correo-invalido' && !correos.length, '9 · el correo solo lo confirma una sesión de Hola, y uno válido');
+ok(nota({ email: 'Bueno@ejemplo.com' }, SOCIO).ok && correos[0].to === 'bueno@ejemplo.com' && est()[0] === 'lista', '9 · confirmado: se manda a ese'); igual([nota({}, SOCIO).error, correos.length], ['ya-lista', 1], '9 · un segundo toque no lo manda otra vez');
+sinFirma('encendido'); ctx.felProceso_(); ok(nota({}, SOCIO).error === 'correo-por-confirmar' && nota({ email: 'bueno@ejemplo.com' }, SOCIO).ok && correos.length === 1 && correos[0].n === 1, '9 · una automática emitida sin correo comprobado tiene salida: confirmarlo');
+{ const manda0 = ctx.sendMail_; let alMandar = '', dentro = null;
+  reset(''); reserva('HMX1'); pide('HMX1'); ctx.sendMail_ = (to) => { alMandar = est()[0]; dentro = nota({}, SOCIO); return true; }; nota({}, SOCIO); igual([alMandar, dentro.error], ['lista', 'ya-lista'], '9 · se marca antes de mandar: dos toques a la vez son un correo');
+  [() => false, () => { throw new Error('sin cupo'); }].forEach((f) => { reset('encendido'); reserva('HMX1'); pide('HMX1'); pide('HMX1', { st: 'lista', at: '2026-12-11T18:00:00Z' }); ctx.sendMail_ = f; r = nota({}, SOCIO); igual([r.ok, r.error, est()], [false, 'no-salio', ['reabierta', 'lista']], '9 · si el correo falla queda «reabierta», nunca «pendiente»'); ctx.sendMail_ = manda0; ctx.felProceso_(); ok(!dig.certs.length, '9 · y la automática no la emite'); errores.length = 0; }); }
 
 /* 8 · el certificador es una sola pieza */
 { const leer = (f) => fs.readFileSync(path.join(DIR, f), 'utf8'), fel = leer('facturasfel.js'), otros = fs.readdirSync(DIR).filter((f) => /\.js$/.test(f) && f !== 'felcertificador.js');

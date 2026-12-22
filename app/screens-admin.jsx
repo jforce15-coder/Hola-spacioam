@@ -380,7 +380,7 @@ function GuestLinkButton({ t, h }) {
         // distingue "sin backend" de "backend viejo sin esta función": el
         // segundo es el caso real hasta que se pegue el Code.gs nuevo
         const err = (r && r.error) || "";
-        setFail(err === "no-endpoint" ? "conn" : "stale");
+        setFail(err === "no-endpoint" ? "conn" : err === "forbidden" ? "sesion" : "stale");
       })
       .catch(() => { setUrl(""); setFail("stale"); })
       .finally(() => setBusy(false));
@@ -425,6 +425,7 @@ function GuestLinkButton({ t, h }) {
               {busy ? (es ? "Generando…" : "Generating…")
                 : url ? url
                 : fail === "conn" ? (es ? "No hay conexión con el backend. Conéctalo desde Gestionar conexión." : "No backend connection. Connect it from Manage connection.")
+                : fail === "sesion" ? (es ? "Vuelve a entrar con tu usuario para crear el enlace." : "Sign in again to create the link.")
                 : (es ? "Falta actualizar el backend. Pega el Code.gs nuevo en Apps Script y crea una versión nueva de la implementación."
                       : "The backend needs updating. Paste the new Code.gs into Apps Script and create a new deployment version.")}
             </div>
@@ -2881,8 +2882,8 @@ function InvoiceApproveButton({ t, iv, auto, onDone }) {
   const approve = () => {
     if (!window.confirm((es ? "¿Emitir esta factura de todas formas?\n\n" : "Issue this invoice anyway?\n\n") + auto.motivo)) return;
     setState("sending"); setErr("");
-    Backend.call("felAprobar", { codigo: iv.code, motivo: auto.motivo, ajustes: { [auto.acepta]: true } })
-      .then(() => { setState(""); if (onDone) onDone(); }).catch((e) => { setState(""); setErr((e && e.message) || t.hospFail); });
+    Backend.call("felAprobar", { codigo: iv.code, motivo: auto.motivo, visto: iv.visto, ajustes: { [auto.acepta]: true } })
+      .then(() => { setState(""); if (onDone) onDone(); }).catch((e) => { setState(""); setErr((e && e.message) || t.hospFail); if (onDone) onDone(); });
   };
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
@@ -2896,6 +2897,9 @@ function InvoiceApproveButton({ t, iv, auto, onDone }) {
 function InvoiceNotifyButton({ t, iv, onDone }) {
   const es = t.code === "es";
   const auto = invoiceAuto(iv, es), propia = !!(auto && auto.ocupada);
+  const falta = !!(iv.correo && !iv.correo.to), sug = (iv.correo && iv.correo.sugeridos) || [];
+  const [pide, setPide] = useStateAd(false);
+  const [correo, setCorreo] = useStateAd(sug.length === 1 ? sug[0] : "");
   const [state, setState] = useStateAd("");   // "" | sending | done | fail
   const [file, setFile] = useStateAd(null);   // { name, mime, data }
   const [err, setErr] = useStateAd("");
@@ -2911,18 +2915,25 @@ function InvoiceNotifyButton({ t, iv, onDone }) {
     fr.onerror = () => setErr(es ? "No pudimos leer el archivo." : "Couldn't read the file.");
     fr.readAsDataURL(f);
   };
-  const motivo = (m) => m === "sin-correo-huesped" ? (es ? "Esta reserva no tiene correo del huésped." : "No guest email on file.")
-    : m === "correo-por-confirmar" ? (es ? "Correo por confirmar: los registros de esta reserva traen correos distintos." : "Email to confirm: this booking's forms have different emails.")
+  const motivo = (m) => m === "correo-por-confirmar" ? (es ? "Confirma el correo antes de mandarla." : "Confirm the email before sending.")
+    : m === "correo-invalido" ? (es ? "Ese correo no es válido." : "That email is not valid.")
+    : m === "ya-lista" ? (es ? "Ya estaba lista: no se mandó otra vez." : "Already marked ready: not sent again.")
+    : m === "no-salio" ? (es ? "El correo no salió. Sigue abierta: vuelve a intentarlo." : "The email failed. Still open: try again.")
+    : m === "forbidden" ? (es ? "Vuelve a entrar con tu usuario para confirmar el correo." : "Sign in again to confirm the email.")
     : m === "factura-automatica" ? (es ? "Esta factura ya salió sola: no se adjunta otra." : "This invoice was already issued automatically.")
+    : m === "ocupado" ? (es ? "Hola está ocupado. Prueba en un minuto." : "Hola is busy. Try again in a minute.")
     : propia && m ? m : "";
+  const fallo = (e) => { const m = motivo(e); setErr(m); setState(m ? "" : "fail"); };   // con motivo, el botón sigue diciendo qué hace
   const notify = () => {
+    // sin un correo comprobado, primero se confirma o se escribe
+    if (falta && !pide) { setPide(true); return; }
     setState("sending"); setErr("");
-    Backend.call("notifyInvoiceReady", { code: iv.code, apartment: iv.apartment, file: file || null })
+    Backend.call("notifyInvoiceReady", { code: iv.code, apartment: iv.apartment, file: file || null, ...(falta ? { email: correo.trim() } : {}) })
       .then((r) => {
         if (r && r.ok) { setState("done"); if (onDone) setTimeout(onDone, 900); }
-        else { setState("fail"); setErr(motivo(r && r.error)); }
+        else fallo(r && r.error);
       })
-      .catch((e) => { setState("fail"); setErr(motivo(e && e.message)); });
+      .catch((e) => fallo(e && e.message));
   };
   if (state === "done") return <span style={{ fontFamily: C.sans, fontSize: 11, color: "#1F8A5B", letterSpacing: "0.02em", display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="check" size={14} color="#1F8A5B" /> {t.segInvoiceSent}</span>;
   if (propia && auto.estado !== "emitida") return null;   // en camino: todavía no hay nada que mandar
@@ -2944,10 +2955,21 @@ function InvoiceNotifyButton({ t, iv, onDone }) {
           <Icon name="upload" size={13} color={C.tierra} /> {es ? "Adjuntar factura" : "Attach invoice"}
         </button>
       )}
-      <button onClick={notify} disabled={state === "sending"} className="sp-btn"
-        style={{ background: C.negro, color: C.alabaster, border: "none", borderRadius: 10, padding: "8px 14px",
+      {falta && pide && (
+        <span style={{ flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontFamily: C.sans, fontSize: 11, color: C.tierra, letterSpacing: "0.02em", lineHeight: 1.5 }}>
+            {sug.length > 1 ? (es ? "Hay más de un correo en sus registros: " : "More than one email on file: ") + sug.join(" · ")
+              : sug.length ? (es ? "Este correo viene de un registro sin comprobar. Confírmalo o escribe el correcto." : "This email comes from an unverified form. Confirm it or type the right one.")
+              : (es ? "No hay correo del huésped. Escríbelo." : "No guest email on file. Type it.")}
+          </span>
+          <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} aria-label={es ? "Correo del huésped" : "Guest email"} placeholder={es ? "Correo del huésped" : "Guest email"}
+            style={{ width: "100%", maxWidth: 320, boxSizing: "border-box", padding: "9px 12px", borderRadius: 10, border: `1px solid ${C.grisCalido}`, background: C.alabaster, fontFamily: C.sans, fontSize: 16, color: C.negro, outline: "none" }} />
+        </span>
+      )}
+      <button onClick={notify} disabled={state === "sending" || (falta && pide && !correo.trim())} className="sp-btn"
+        style={{ opacity: falta && pide && !correo.trim() ? 0.45 : 1, background: C.negro, color: C.alabaster, border: "none", borderRadius: 10, padding: "8px 14px",
           fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.05em", cursor: "pointer", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 7 }}>
-        <Icon name="mail" size={13} color={C.alabaster} /> {state === "sending" ? t.segInvoiceSending : (state === "fail" ? t.hospFail : (propia ? (es ? "Enviar factura al huésped" : "Send invoice to guest") : file ? (es ? "Enviar factura y marcar lista" : "Send invoice & mark ready") : t.segInvoiceReady))}
+        <Icon name="mail" size={13} color={C.alabaster} /> {state === "sending" ? t.segInvoiceSending : (state === "fail" ? t.hospFail : (falta && pide ? (es ? "Confirmar correo y enviar" : "Confirm email & send") : propia ? (es ? "Enviar factura al huésped" : "Send invoice to guest") : file ? (es ? "Enviar factura y marcar lista" : "Send invoice & mark ready") : t.segInvoiceReady))}
       </button>
       {err && <span style={{ fontFamily: C.sans, fontSize: 10.5, color: C.peach, letterSpacing: "0.02em" }}>{err}</span>}
     </span>

@@ -70,7 +70,7 @@ function caja(o) {
   ['Código.js', 'sesion.js', 'cupo.js', 'enlaces.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
   // La llave del robot de esta prueba (la de verdad solo vive en las Propiedades del Hub) y una sesión de mentira.
   vm.runInContext("SES_ROBOT_HASH_ = '" + crypto.createHash('sha256').update(LLAVE).digest('hex') + "';", ctx);
-  ctx.sesionDe_ = b => (b && b.session === 'firmada' ? { email: 'equipo@ejemplo.com', nombre: 'Equipo' } : null);
+  ctx.sesionDe_ = b => (b && b.session === 'firmada' ? { email: 'equipo@ejemplo.com', nombre: 'Equipo', apps: { hola: 'equipo' } } : b && b.session === 'otra-app' ? { email: 'x@ejemplo.com', apps: { mi: 'x' } } : null);
   const api = body => JSON.parse(ctx.route_({ postData: { contents: JSON.stringify(body) } }, 'POST').getContent());
   return { ctx, hojas, cache, correos, props, api, filas: () => (hojas.Enlaces ? hojas.Enlaces.filas : null) };
 }
@@ -168,12 +168,13 @@ const SES = 'firmada';
   const lm = c.correos[1] || {};
   ok(lm.texto && lm.texto.indexOf(l1.url) >= 0 && lm.texto.indexOf('?lt=') < 0 && lm.html.indexOf('href="' + l1.url + '"') >= 0 && lm.html.indexOf('?lt=') < 0, 'el correo del perfil de Long Term (botón y texto) lleva el corto, nunca el token largo');
 
-  // Enlace directo a la estancia (panel): con sesión, corto; sin sesión, como antes.
+  // Enlace directo a la estancia (panel): lleva la firma de la reserva, así que solo con sesión de Hola o el robot, con SESION_EXIGIR o sin él.
   const d1 = c.api({ action: 'guestLink', code: 'HMWM942RSN', tile: 'wifi', base: 'https://hola.spacioam.com', session: SES });
   ok(d1.ok && CORTO.test(d1.url) && /#r=HMWM942RSN&s=[0-9a-f]{16}&t=wifi$/.test(d1.largo), '«Enlace directo» del panel (con sesión) da el corto: ' + d1.url);
   ok(c.ctx.abrirEnlace_(CORTO.exec(d1.url)[1]).data.url === d1.largo, '…y el corto abre el enlace firmado de siempre');
-  const d0 = c.api({ action: 'guestLink', code: 'HMWM942RSN', tile: 'wifi', base: 'https://hola.spacioam.com' });
-  ok(d0.ok && d0.url === d0.largo, 'sin sesión «guestLink» no escribe en la hoja (sale largo, como antes)');
+  const sin = [{}, { session: 'otra-app' }, { robot: 'otra' }].map(x => c.api(Object.assign({ action: 'guestLink', code: 'HMWM942RSN', base: 'https://hola.spacioam.com' }, x)));
+  ok(c.props.SESION_EXIGIR !== '1' && sin.every(x => !x.ok && !/[0-9a-f]{16}/.test(JSON.stringify(x))), 'sin sesión de Hola ni robot «guestLink» se niega y no suelta la firma, aunque SESION_EXIGIR esté apagado');
+  ok(c.api({ action: 'guestLink', code: 'HMWM942RSN', base: 'https://hola.spacioam.com', robot: LLAVE }).ok, '…y el robot sí puede pedirlo');
 
   // Invitación a quien comparte la reserva (correo).
   c.props.APP_URL = 'https://hola.spacioam.com';

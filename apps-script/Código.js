@@ -288,7 +288,7 @@ function route_(e, method) {
       case 'fxRate':           out = { ok: true, fx: fxRate_() }; break;
       case 'purgeAlerts':      out = purgeAlerts_(body); break;
       case 'resolveInvoice':   out = resolveInvoice_(body); break;
-      default:                 out = (/^lt[A-Z]/.test(action) && ltRoute_(action, body)) || { ok: false, error: 'unknown action: ' + action };
+      default:                 out = (/^lt[A-Z]/.test(action) && ltRoute_(action, body)) || (/^fel[A-Z]/.test(action) && felRuta_(action, body, __ses)) || { ok: false, error: 'unknown action: ' + action };
     }
   } catch (err) {
     out = { ok: false, error: String(err && err.message || err) };
@@ -1096,6 +1096,7 @@ function quickSync() {
   try { regRecepcionEnviar_(); } catch (e) { console.error('regRecepcionEnviar_: ' + e); }
   try { baldoneRecepcionCorregir_(); } catch (e) { console.error('baldoneRecepcionCorregir_: ' + e); }
   try { juanRecepcionQuitar_(); } catch (e) { console.error('juanRecepcionQuitar_: ' + e); }
+  try { if (typeof felPasada_ === 'function') felPasada_(); } catch (e) { console.error('felPasada_: ' + e); }   // facturas automáticas (facturasfel.js): apagado de fábrica
 }
 /* Ejecútalo UNA vez desde el editor: deja el sync rápido cada 10 min y el completo a las 5 a.m. y 3 p.m. */
 function installSyncTriggers() {
@@ -4187,6 +4188,22 @@ function guestEmailForCode_(code) {
   return '';
 }
 
+/* El correo «Tu factura está lista»: el mismo si la manda una persona (notifyInvoiceReady_) o sale sola (facturasfel.js). */
+function facturaCorreo_(to, code, apartment, att) {
+  att = att || [];
+  var subject = 'Tu factura está lista · Spacio AM';
+  var shell = emailShell_({
+    eyebrow: 'Factura',
+    heading: 'Tu factura está lista',
+    image: EMAIL_IMG_.invoice,
+    paras: ['Tu factura de la reserva <b>' + esc_(code) + '</b>' + (apartment ? ' (' + esc_(apartment) + ')' : '') + ' ya está lista.',
+            att.length ? 'La encontrarás adjunta a este correo. Gracias por elegir Spacio AM.'
+                       : 'La encontrarás en tu plataforma de reserva o te la hará llegar nuestro equipo. Gracias por elegir Spacio AM.'],
+    signoff: 'Con cariño,\nSpacio AM'
+  });
+  return sendMail_(to, subject, shell.text, shell.html, att.length ? att : null);
+}
+
 /* ADMIN → avisa al huésped que su factura está lista.
    Si el administrador adjuntó el archivo de la factura (b.file), se guarda en
    Drive y viaja adjunto en el correo. */
@@ -4216,17 +4233,7 @@ function notifyInvoiceReady_(b) {
     }
   }
 
-  var subject = 'Tu factura está lista · Spacio AM';
-  var shell = emailShell_({
-    eyebrow: 'Factura',
-    heading: 'Tu factura está lista',
-    image: EMAIL_IMG_.invoice,
-    paras: ['Tu factura de la reserva <b>' + esc_(code) + '</b>' + (b.apartment ? ' (' + esc_(b.apartment) + ')' : '') + ' ya está lista.',
-            att.length ? 'La encontrarás adjunta a este correo. Gracias por elegir Spacio AM.'
-                       : 'La encontrarás en tu plataforma de reserva o te la hará llegar nuestro equipo. Gracias por elegir Spacio AM.'],
-    signoff: 'Con cariño,\nSpacio AM'
-  });
-  var sent = sendMail_(to, subject, shell.text, shell.html, att.length ? att : null);
+  var sent = facturaCorreo_(to, code, b.apartment, att);
   try {
     var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Facturas');
     if (sh && sh.getLastRow() > 1) {

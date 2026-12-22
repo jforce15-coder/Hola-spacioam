@@ -16,6 +16,7 @@ on:
       - "config.js"
       - ".github/registro-recepcion.js"
       - ".github/ficha-propiedad.js"
+      - ".github/facturas-fel.js"
       - "app/**"
       - "build/**"
       - "index.html"
@@ -56,6 +57,9 @@ jobs:
       - name: Modelos de IA vigentes, un 404 pasa al siguiente (dobles, sin internet)
         # 8-dic-2026: el lector de documentos del registro fallaba con toda foto: sus dos modelos ya no existían (404).
         run: node .github/modelos-vigentes.js apps-script
+      - name: Facturas automáticas (FEL), nunca dos veces la misma, apagadas de fábrica (dobles, sin internet)
+        # 22-dic-2026: una factura emitida dos veces es un problema con la SAT; aquí se prueba cada forma en que podría pasar.
+        run: node .github/facturas-fel.js apps-script
 
       - name: JSON y .clasp.json
         run: |

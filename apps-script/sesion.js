@@ -35,15 +35,15 @@ function sesionDe_(body) {
     var propia = sesionLocal_(session);
     if (propia) { cache.put(k, JSON.stringify(propia), 3600); return propia; }
     var j = null, porque = '';
-    /* Si la propiedad LOGIN_TOKEN quedó vieja, el login contesta «token»: el segundo intento va con la llave de siempre. */
-    var llaves = [PropertiesService.getScriptProperties().getProperty('LOGIN_TOKEN') || 'SpacioAM2026!', 'SpacioAM2026!'];
+    /* verify no lleva llave: el login la decide solo por la sesión firmada. Así no queda ninguna llave de reserva escrita
+       aquí ni una propiedad LOGIN_TOKEN que se pueda quedar vieja. Decisión 169 del Hub (docs/decisiones/169-verify-sin-llave.md) */
     /* Sin cupo de Google (UrlFetch) no se insiste: 30 min directo a la firma local, sin esperar ni gastar intentos. */
     var sinCupo = !!cache.get('ses_sin_cupo'); if (sinCupo) porque = 'sin cupo de Google';
     for (var intento = 0; !sinCupo && intento < 2 && !(j && (j.ok || SES_DEFINITIVOS_[j.error])); intento++) {
       if (intento) Utilities.sleep(700);
       try {
         var r = uf_(SES_LOGIN_URL_, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, followRedirects: true,
-          payload: JSON.stringify({ action: 'verify', token: llaves[intento], session: session }) });
+          payload: JSON.stringify({ action: 'verify', session: session }) });
         var txt = r.getContentText() || '';
         try { j = JSON.parse(txt || '{}'); porque = j.ok ? '' : 'login dijo ' + String(j.error || '?'); }
         catch (e2) { j = null; porque = 'login no devolvió JSON (HTTP ' + r.getResponseCode() + '): ' + txt.slice(0, 80).replace(/\s+/g, ' '); }

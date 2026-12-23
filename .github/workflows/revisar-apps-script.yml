@@ -12,6 +12,7 @@ on:
       - ".clasp.json"
       - ".github/recepcion-numeros.js"
       - ".github/enlaces.js"
+      - ".github/sesion-sin-llave.js"
       - "404.html"
       - "config.js"
       - ".github/registro-recepcion.js"
@@ -65,6 +66,10 @@ jobs:
       - name: Lo de afuera entra a la hoja como texto, y el registro del huésped se guarda igual (dobles, sin internet)
         # 22-dic-2026: un «=…» escrito en un formulario público se volvía fórmula en la hoja con los datos de todos.
         run: node .github/hoja-segura.js apps-script
+
+      - name: La sesión le pregunta al login sin llave de reserva escrita, y nadie queda afuera (dobles, sin internet)
+        # 23-dic-2026: Decisión 169 del Hub (docs/decisiones/169-verify-sin-llave.md).
+        run: node .github/sesion-sin-llave.js apps-script
 
       - name: JSON y .clasp.json
         run: |

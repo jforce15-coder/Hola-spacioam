@@ -34,6 +34,26 @@ const IMG = {
   morning:  "assets/photos/morning.jpeg",
 };
 
+/* FOTO INSTANTÁNEA (Hub, ds/velocidad.md, regla 3 · dic-2026): de cada foto de marca hay una previa de 20 px (~150 bytes) que
+   viaja con el código y una copia rápida en assets/photos/rapidas (webp de 960 px, 6 veces más liviana). <Foto> (primitives.jsx)
+   pinta la previa borrosa con el texto y la rápida aparece encima; si la rápida falla, se usa la original.
+   Foto nueva en IMG: corre «python3 tools/fotos-rapidas.py» y pega aquí la línea que imprime (.github/fotos-instante.js avisa). */
+const FOTO_PREVIA = {
+  "antigua": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4IIoAAAAQBACdASoUAA0APu1iqU2ppaQiMAgBMB2JYgCdMoACbmwW/NYBL9BJcAD+rMj7gVNaQOsj3ltxSaS7CRDJupxDSfo22WednEMoJTiQ6hUc/9SJvu03opWKrlk32RTR4QA6pPAdOgWPpxaZXCn3iJJVEObLodhxv+9SkS1HhlfnzOKcCndPgZXCAAA=",
+  "bedroom": "data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAACQAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JQBOgAwrpY0m/3KXAAP7qwi5/5kYXVG1q0g5/0ybuJkf8q0prhoJzNsZK+mnWezD47GqHtYlwLm73RtLIhYp+6X2vCPvrmqlFRzJfnfrugywXynBvjAAA",
+  "kitchen": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAADQAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JZACdABh39+Qs8kmTfAAA/sccmDwhomKzzg2NarzaGOCyHFPHVH57EDHi+dDsO3qzBwE3TuPfrvlnXHHA+rVMhljWTHeC82R9+HlhNpJmxvGSB5y4JTPk8b7dmMqkpoT26IV9a3W5XGdjYGkPYAAA",
+  "living": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAAAwBACdASoUAA0APu1iqU2ppaOiMAgBMB2JYgCdMoRwABy3YVsuzFhVo4AA4cDOZkk7UuZGPxGs6n2fqZEV+R+HZpx+7Gd2gdQQOwsAaQ9tpuFxgnLRHSniC+xuE9PH+DWn2Sy8t37386EaXuy4vlLcCwx5qvaAAAA=",
+  "morning": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAADwAwCdASoUAA0APu1iqk2ppaQiMAgBMB2JYgCdMoAC8M6tj2/sH6XgAPwrFI29KtyLw/dksk6OObSHzV8oOe+rBPi/I0SX+qsDpQjhL3vl+2cMhU1BDU2Jb1dvR+S+nHRFnkpVYsmVpBPpweHgDWlc/YFqSJ7qxQAAAA==",
+  "nook": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAADwAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JQBWF4AA5QdyffRuXGpeAAP7wFmAnuUF5gmjfoPMtgC45et8QXIBt1HqIkBYJqtKXCEFAAS98gPDMxLKuB5Jf6Y33DKdoxW+JwB6Kkskx9cEBSvGfMY3yQNeqDEEAAAA=",
+  "rooftop": "data:image/webp;base64,UklGRpIAAABXRUJQVlA4IIYAAADwAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JYgCdMoR3ACGnD/RDZdlgAP6bGPEzACl3hvvulfpLxcvL0A65kDmV7H+iNsGQ1ScZc4NIlHLZoQnqEvPcKfhbgpH6k7Y4pW9VfUIzEDM+p+0umJ5o9X4ESO8c/dYWnIEkRc6qOrwtRHWvUeIAAA==",
+  "selfcare": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAADwAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JQBOmUI4AAyEG8TfCTNroAPz6AVjwZQRhm4nVw3guAeouiExNbeEJEI5hrfJmHyeGeJIZ7aBakUeE8TPeyxycmjfr3t8+q6GTdjHq6zYYx+I083xOHpa2AAA=",
+  "welcome-table": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAAAQBACdASoNABQAPu1iqU2ppaQiMAgBMB2JYgCdMoRwAB6DSCikr4u8IAD+6sPFe4563iqluWOxQBz/I32t5DO7vbNABg9E4sCCZoUwwbGp9LvB/pJZ4wnqt1n+Kh9eJei4IDPjE7oA5hd6bHX8XOhnY4LhK3mtXAAAAA==",
+  "welcome-weave": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAACQAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JZgCdABRdSg5nm9FQAP5as3lmVVCsKb2RVEyDEuZVaVweMjB/o+gbLoJNARJ67cAELiZfrgebuJwj9Y53Y9gp5ETKKfMGj9T/hrIRYTX80GtSBErUY3Sca62Egg9ENIAAAA==",
+};
+const FOTO_RUTA = /^assets\/photos\/([a-z-]+)\.jpeg$/;
+function fotoPrevia(src) { const m = FOTO_RUTA.exec(src || ""); return (m && FOTO_PREVIA[m[1]]) || ""; }
+function fotoRapida(src) { const m = FOTO_RUTA.exec(src || ""); return m && FOTO_PREVIA[m[1]] ? "assets/photos/rapidas/" + m[1] + "-960.webp" : src; }
+
 /* Hero photo per stay. Priority:
    1) admin-set high-res photo URL for the property (Propiedades tab) — used
       directly as <img src>, no re-encode, so it stays full resolution.
@@ -2348,7 +2368,7 @@ Gracias por elegir Spacio AM, donde cada detalle tiene intención.
 ────────────────────────`;
 
 Object.assign(window, { ltDemo,
-  C, IMG, ADMIN_SETTINGS, money, DIAL_CODES, DIAL_CODES_SORTED, parsePhone,
+  C, IMG, fotoPrevia, fotoRapida, ADMIN_SETTINGS, money, DIAL_CODES, DIAL_CODES_SORTED, parsePhone,
   resPhoto, resName, resListingPhoto, titleCaseName,
   T, RESERVATIONS, groupReservations, findReservation, normCode, nightsBetween,
   RULES, FINES, RULES_FULL_TEXT,

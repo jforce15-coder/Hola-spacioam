@@ -133,6 +133,10 @@ button{ font-family:inherit; }
 /* ---------- Motion & interaction ---------- */
 .sp-img{ transition:transform .72s var(--ease); }
 .sp-imgwrap{ overflow:hidden; }
+/* La foto instantánea (<Foto>, app/primitives.jsx): la previa borrosa abajo y la foto entra encima. */
+.sp-previa{ position:absolute; inset:0; background:#F5F3F0 center/cover no-repeat; filter:blur(10px); transform:scale(1.08); }
+.sp-foto{ opacity:1; transition:opacity .36s var(--ease), transform .72s var(--ease); }
+.sp-foto.espera{ opacity:0; }
 .sp-tile:hover .sp-img, .sp-row:hover .sp-img, .sp-weave:hover .sp-img{ transform:scale(1.045); }
 
 .sp-btn{ transition:transform .12s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease); }
@@ -172,6 +176,7 @@ button{ -webkit-tap-highlight-color:transparent; }
 @media (prefers-reduced-motion:reduce){
   .reveal,.sp-float,.sp-ring,.sp-drop{ animation:none!important; }
   .sp-img{ transition:none; }
+  .sp-foto{ transition:opacity .01s linear; }
   html{ scroll-behavior:auto; }
 }
 
@@ -283,7 +288,7 @@ window.__holaRespaldo = function () {
 };
 window.__HOLA_LISTA__ = {"simples":["app/std-seed.js"],"jsx":["app/data.jsx","app/checkin-data.jsx","app/primitives.jsx","app/shell.jsx","app/noti-center.jsx","app/tutorials.jsx","app/screens-onboarding.jsx","app/screens-bento.jsx","app/screens-admin.jsx","app/lt-ui.jsx","app/screens-longterm.jsx","app/lt-batch.jsx","app/screens-ltguest.jsx","app/app.jsx"]};
 </script>
-<script src="build/app.js?v=bd354a994292" onerror="window.__holaRespaldo()"></script>
+<script src="build/app.js?v=671b4c2c907c" onerror="window.__holaRespaldo()"></script>
 <script>
 /* Red de seguridad: si React no llegó de unpkg (navegadores dentro de Airbnb o Instagram), se pide a otro CDN
    y se vuelve a cargar build/app.js. */

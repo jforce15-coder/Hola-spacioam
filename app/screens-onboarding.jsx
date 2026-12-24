@@ -25,7 +25,7 @@ function LangScreen({ onPick }) {
       <div className="reveal" style={{ animationDelay: ".16s", position: "relative", zIndex: 2, margin: "34px clamp(18px,5vw,26px) 0" }}>
         <div className="sp-imgwrap" style={{ position: "relative", height: "clamp(208px,30vh,262px)", borderRadius: "24px 24px 0 0",
           overflow: "hidden", boxShadow: "0 6px 22px rgba(62,63,63,.08)" }}>
-          <img src={IMG.weave} alt="" className="sp-img" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <Foto src={IMG.weave} className="sp-img" />
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(62,63,63,.18), transparent 44%)" }} />
         </div>
         <div style={{ position: "relative", zIndex: 3, background: C.white, padding: "22px 24px 10px", borderRadius: "0 0 24px 24px",

@@ -48,6 +48,9 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Cada foto de marca con su previa y su copia rápida
+        run: node .github/fotos-instante.js .
+
       - name: Compilar
         run: |
           npm install --no-save --no-package-lock @babel/standalone@7.29.0

@@ -92,6 +92,29 @@ function FlowLine({ variant = 2, opacity = 0.5, width = 60 }) {
    the card (z1) occludes the middle; a masked front segment (z2)
    re-emerges ON the image with a drop-shadow → 3D depth.
    ============================================================ */
+/* Una foto que nunca deja el hueco vacío: primero la previa borrosa (llega con el código) y encima, con un fundido, la foto.
+   Si ya estaba en el teléfono, sale de una vez, sin fundido. La caja de afuera va con position relative y overflow hidden. */
+function Foto({ src, alt = "", className = "", style }) {
+  return <FotoUna key={src} src={src} alt={alt} className={className} style={style} />;
+}
+function FotoUna({ src, alt, className, style }) {
+  const ref = React.useRef(null);
+  const [url, setUrl] = React.useState(() => fotoRapida(src));
+  const [paso, setPaso] = React.useState("previa");   // previa → fundido → lista
+  React.useLayoutEffect(() => { const el = ref.current; if (el && el.complete && el.naturalWidth) setPaso("lista"); }, []);
+  const previa = fotoPrevia(src);
+  return (
+    <>
+      {paso !== "lista" && <span aria-hidden="true" className="sp-previa" style={previa ? { backgroundImage: `url("${previa}")` } : null} />}
+      <img ref={ref} src={url} alt={alt} decoding="async" className={`${className} sp-foto${paso === "previa" ? " espera" : ""}`}
+        style={{ position: "relative", width: "100%", height: "100%", objectFit: "cover", ...style }}
+        onLoad={() => setPaso((p) => (p === "previa" ? "fundido" : p))}
+        onTransitionEnd={(e) => { if (e.propertyName === "opacity") setPaso("lista"); }}
+        onError={() => { if (url !== src) setUrl(src); }} />
+    </>
+  );
+}
+
 function WeaveHero({ img, height = 240, radius = "24px 24px 0 0", variant = 1, width = 86,
   frontMask = "radial-gradient(120% 90% at 24% 92%, #000 0 38%, transparent 60%)", overlay, children, style }) {
   return (
@@ -103,7 +126,7 @@ function WeaveHero({ img, height = 240, radius = "24px 24px 0 0", variant = 1, w
       {/* CARD */}
       <div className="sp-imgwrap" style={{ position: "relative", zIndex: 1, height, borderRadius: radius, overflow: "hidden",
         boxShadow: "0 6px 22px rgba(62,63,63,.08)" }}>
-        <img src={img} alt="" className="sp-img" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <Foto src={img} className="sp-img" />
         {overlay}
         {children}
       </div>
@@ -723,6 +746,6 @@ const saFundido = (a) => (window.SAMov ? undefined : a);
 
 Object.assign(window, {
   saSacudir, saQuitar, useSaPildora, useSaDesde, saFundido,
-  LogoMain, LogoS, LogoStamp, Sparkle, FlowLine, Brush3D, WeaveHero, Grain, Btn, Field,
+  LogoMain, LogoS, LogoStamp, Sparkle, FlowLine, Brush3D, WeaveHero, Foto, Grain, Btn, Field,
   PhoneInput, DocUploader, readDocumentAI, readDocumentRobust, rotateDataUrl, compressDocPhoto, Screen, TopBar, Steps, H, Alert, Spinner, Icon,
 });

@@ -39,8 +39,9 @@ const ctx = {
   Date: class extends Date { constructor(...a) { if (!a.length) super(AHORA); else super(...a); } static now() { return AHORA; } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, getProperties: () => props }) },
   Utilities: { formatDate: fmt, sleep() {}, base64Encode: () => '', computeDigest: () => [] },
+  CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove() {} }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
-  SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => hojas[n] || null, insertSheet: (n) => (hojas[n] = hoja([])) }) },
+  SpreadsheetApp: { flush() {}, openById: () => ({ getSheetByName: (n) => hojas[n] || null, insertSheet: (n) => (hojas[n] = hoja([])) }) },
   uf_: () => ({ getResponseCode: () => 200, getContentText: () => '{"ok":true}' })
 };
 vm.createContext(ctx);
@@ -58,7 +59,8 @@ Object.assign(ctx, {
 });
 /* El PDF de un envío programado se arma con lo guardado (getRegistration_): la «versión» viaja en el registro. */
 ctx.buildRegistrationPdf_ = (meta, f) => ({ version: (f && f.version) || version });
-const llenar = (v, meta) => { version = v; return ctx.submitForm_({ reservation: Object.assign({}, META, meta || {}), form: { guests: [{ name: 'Ana', main: true }], version: v } }); };
+/* La propiedad y las fechas salen de la reserva del servidor (registro-servidor.js), no de lo que manda el teléfono. */
+const llenar = (v, meta) => { version = v; ctx.findInReservasSheet_ = () => Object.assign({}, META, meta || {}); return ctx.submitForm_({ reservation: Object.assign({}, META, meta || {}), form: { guests: [{ name: 'Ana', main: true }], version: v } }); };
 const reset = () => { hojas = {}; correos = []; avisosAlma = []; logs = []; version = ''; };
 const salidas = () => correos.length + avisosAlma.length;
 const pasada = (cuando) => { AHORA = gt(cuando); ctx.quickSync(); };

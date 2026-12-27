@@ -180,7 +180,7 @@ const T = {
     segIncNote: "Huéspedes que no encontraron su reserva, o que fallaron 2 veces con la foto de su documento. La alerta se cierra sola si la reserva aparece o si el huésped termina su registro.",
     segIncEmpty: "Sin problemas pendientes.",
     segIncCode: "Código que ingresó el huésped",
-    segIncDoc: "Documento sin leer · reserva",
+    segIncRecep: "El registro no salió a la recepción", segIncDoc: "Documento sin leer · reserva",
     segIncMotivo: { invalid: "La foto no se pudo leer", notId: "La foto no parecía un documento", servicio: "El lector de documentos falló", tope: "Se llegó al tope de lecturas de esta hora", red: "Se cortó la conexión" },
     segIncLink: "Vincular a una reserva",
     segIncLinkHint: "Elige la reserva real. La alerta se archiva y el error queda registrado para análisis.",
@@ -281,6 +281,11 @@ const T = {
     lateCheckoutFine: "1 noche + reservas perdidas",
 
     /* done */
+    regFallaTitle: "Tu registro no salió",
+    regFallaBody: "No pudimos confirmar tu reserva. Escríbenos por el chat de tu reserva y te ayudamos a terminarlo.",
+    regDudaTitle: "No pudimos confirmar tu registro",
+    regDudaBody: "Envíalo otra vez; si ya nos había llegado, no se duplica. Si sigue sin salir, escríbenos por el chat de tu reserva.",
+    regReenviar: "Enviar otra vez", regReenviando: "Enviando…",
     doneTitle: "Todo listo",
     doneSub: "Tu registro fue enviado. El corazón ya empezó a sentir que este viaje está por empezar.",
     doneQuote: "Nos llena de emoción la posibilidad de compartir este espacio contigo.",
@@ -543,7 +548,7 @@ const T = {
     segIncNote: "Guests who couldn't find their reservation, or whose ID photo failed twice. The alert closes itself if the reservation shows up or the guest finishes registering.",
     segIncEmpty: "No pending problems.",
     segIncCode: "Code the guest entered",
-    segIncDoc: "Document not read · reservation",
+    segIncRecep: "The registration didn't reach reception", segIncDoc: "Document not read · reservation",
     segIncMotivo: { invalid: "The photo couldn't be read", notId: "The photo didn't look like an ID", servicio: "The document reader failed", tope: "This hour's reading limit was reached", red: "The connection dropped" },
     segIncLink: "Link to a reservation",
     segIncLinkHint: "Pick the real reservation. The alert is archived and the error logged for analysis.",
@@ -638,6 +643,11 @@ const T = {
     reparacion: "+ repair", upToWord: "up to", perGuestNight: "per guest / night",
     lateCheckoutFine: "1 night + lost bookings",
 
+    regFallaTitle: "Your registration wasn't sent",
+    regFallaBody: "We couldn't confirm your reservation. Message us in your reservation chat and we'll help you finish.",
+    regDudaTitle: "We couldn't confirm your registration",
+    regDudaBody: "Send it again; if we already got it, it won't be duplicated. If it still doesn't go through, message us in your reservation chat.",
+    regReenviar: "Send again", regReenviando: "Sending…",
     doneTitle: "All set",
     doneSub: "Your check-in has been sent. The heart already feels this journey is about to begin.",
     doneQuote: "We're filled with joy at the chance to share this space with you.",
@@ -1589,15 +1599,25 @@ const Backend = {
     if (!this.isConnected()) return { ok: false, offline: true };
     // Reintenta: si el envío se corta (red del huésped, Drive lento), el
     // registro se perdía y la reserva quedaba marcada sin datos que leer.
-    let last = null;
+    let last = null, esperas = 0;
     for (let i = 0; i < 3; i++) {
       try {
         const r = await this.call("submitForm", { reservation, form, sig: this.firmaDe(reservation && reservation.code) });
         if (r && r.ok !== false) return r;
         last = r;
       } catch (e) { last = { ok: false, error: String((e && e.message) || e) }; }
+      const err = last && last.error;
+      if (err === "code-invalid") return last;   // la reserva no existe: repetir no cambia nada
+      // el primer envío sigue buscando la reserva en el servidor: se le da tiempo sin gastar un intento
+      if (err === "buscando" && esperas++ < 5) { i--; await new Promise((res) => setTimeout(res, 30000)); continue; }
       if (i < 2) await new Promise((res) => setTimeout(res, 2500 * (i + 1)));
     }
+    // se cortó la conexión, pero a veces el servidor sí lo guardó: se le pregunta antes de decir que no
+    try {
+      const c = await this.call("findReservation", { code: reservation && reservation.code, sync: "" });
+      const x = ((c.raw ? c.json : c) || {}).reservation;
+      if (x && x.statusForm === "completo" && !/^(no-guardado|ocupado)$/.test((last && last.error) || "")) return { ok: true, confirmado: true };
+    } catch (e) {}
     return last || { ok: false };
   },
   async createAccount(payload) {

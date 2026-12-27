@@ -1075,6 +1075,56 @@ function snapshotPatchStatus_(code, status) {
 /* Regenera la instantánea desde la hoja. Ejecútalo una vez tras publicar, o cuando edites la hoja a mano. */
 function rebuildSnapshot() { var l = listFromSheet_(); snapshotWriteList_(l); Logger.log('instantánea: ' + l.length + ' reservas'); return l.length; }
 
+/* Búsquedas en vivo por hora, entre todos. quickSync ya trae lo nuevo cada 10 min, así que solo busca quien reservó hace un
+   momento o escribió mal su código. Van por peso, según lo que le piden a Hospitable: rápida 2, amplia 5; 60 por hora, y de
+   ahí las amplias no pasan de 30, para que siempre quede lugar para las rápidas. Enviar el registro tiene su cupo aparte (5
+   búsquedas). Lo que ya está en la hoja no pasa por aquí. Si se llena, el equipo se entera una vez cada 6 h. */
+var BUSCAR_HORA_ = 60, BUSCAR_AMPLIAS_ = 30, BUSCAR_REGISTRO_ = 5;
+var BUSCAR_PESO_ = { quick: 2, deep: 5 };
+function cacheLee_(k) { try { return CacheService.getScriptCache().get(k); } catch (e) { return null; } }
+function cachePon_(k, v, seg) { try { CacheService.getScriptCache().put(k, v, seg); } catch (e) {} }
+/* tipo: 'quick' | 'deep' | 'registro'. true: hay cupo, y queda contada. Sin candado solo pasan las rápidas; sin caché, todas. */
+function buscarPermitido_(tipo) {
+  var peso = BUSCAR_PESO_[tipo] || 1, lock = LockService.getScriptLock(), mio = false, lleno = false;
+  try { mio = lock.tryLock(5000); } catch (e) {}
+  try {
+    lleno = tipo === 'registro' ? incVan_('busca_registro') + peso > BUSCAR_REGISTRO_
+      : incVan_('busca') + peso > BUSCAR_HORA_ || (tipo === 'deep' && incVan_('busca_deep') + peso > BUSCAR_AMPLIAS_);
+    if (!lleno) {
+      if (!mio && tipo !== 'quick') return false;
+      if (tipo === 'registro') incSumar_('busca_registro', peso);
+      else { incSumar_('busca', peso); if (tipo === 'deep') incSumar_('busca_deep', peso); }
+    }
+  } catch (e) { return true; } finally { if (mio) lock.releaseLock(); }
+  if (lleno) buscarAvisar_();
+  return !lleno;
+}
+function buscarAvisar_() {
+  if (cacheLee_('busca_aviso')) return;
+  cachePon_('busca_aviso', '1', 21600);
+  try {
+    if (!correoBusqueda_('Muchas búsquedas en una hora', 'Se llenó el cupo de búsquedas de esta hora. Las reservas que ya están en la hoja entran igual; una recién hecha entra cuando se sincroniza, en unos 10 minutos. Si un huésped escribe, ayúdale desde el panel.',
+      'Este aviso llega como mucho una vez cada 6 horas.')) CacheService.getScriptCache().remove('busca_aviso');
+  } catch (e) { console.warn('buscarAvisar_: ' + e); }
+}
+function correoBusqueda_(heading, para, nota) {
+  var s = emailShell_({ eyebrow: 'Búsqueda de reservas', heading: heading, paras: [para], rows: [['Hora', Utilities.formatDate(new Date(), 'America/Guatemala', 'd/MM/yyyy HH:mm')]], footerNote: nota });
+  return sendMail_(adminEmails_(), 'Hola · ' + heading, s.text, s.html);
+}
+/* Busca en Hospitable. completa: respondió todo, así que lo que no salió no existe. de(código): su reserva, o null. */
+function buscarEnVivo_(days, findCode) {
+  var lr = {}, m = {};
+  try { lr = listReservations_({ days: days, fast: true, findCode: findCode }) || {}; m = lr.meta || {}; } catch (e) { m = { error: String(e) }; }
+  return {
+    cortada: !!m.truncated, lista: lr.reservations || [],
+    completa: m.reservationsStatus === 200 && !m.error && !m.truncated && !m.sheetWriteError,
+    de: function (code) {
+      var n = normCode_(code), r = findInReservasSheet_(code);
+      if (!r && (r = (lr.reservations || []).filter(function (x) { return normCode_(x.code) === n; })[0])) { syncReservasSheet_([r]); r = findInReservasSheet_(code) || r; }   // la hoja estaba ocupada: se anota ahora
+      return r || null;
+    }
+  };
+}
 function findReservation_(body) {
   var code = body.code || '';
   if (normCode_(code).length < 3) return { ok: false, error: 'code-too-short' };
@@ -1098,19 +1148,15 @@ function findReservation_(body) {
   //       'deep'  → 60 días (≈1-2 min). Segundo intento del huésped.
   var sync = body.sync || '';
   if (!sync) return { ok: false, error: 'not-found', canSync: 'quick' };
-
-  if (sync === 'quick') {
-    try { listReservations_({ days: 90, fast: true, findCode: code }); } catch (e) {}
-    hit = findInReservasSheet_(code);
-    if (hit) return { ok: true, reservation: hit };
-    return { ok: false, error: 'not-found', canSync: 'deep' };
-  }
-
-  try { listReservations_({ days: 365, fast: true, findCode: code }); } catch (e) {}
-  hit = findInReservasSheet_(code);
+  // «no está» se recuerda 5 minutos, y solo si Hospitable respondió completo; la hoja ya se miró arriba, así que no tapa a nadie
+  var rapida = sync === 'quick', n = normCode_(code), no = { ok: false, error: 'not-found', canSync: rapida ? 'deep' : '' };
+  if (cacheLee_('reg_no_' + n) || (rapida && cacheLee_('busca_no_' + n))) return no;
+  if (!buscarPermitido_(rapida ? 'quick' : 'deep')) return { ok: false, error: 'tope', canSync: rapida ? 'quick' : 'deep' };   // no se buscó: no es «no existe»
+  var vivo = buscarEnVivo_(rapida ? 90 : 365, code);
+  try { hit = vivo.de(code); } catch (e) { hit = null; vivo.completa = false; }
   if (hit) return { ok: true, reservation: hit };
-
-  return { ok: false, error: 'not-found', canSync: '' };
+  if (vivo.completa) cachePon_((rapida ? 'busca_no_' : 'reg_no_') + n, '1', 300);
+  return no;
 }
 
 /* Sincronización programada (cron) — escribe/actualiza la pestaña Reservas. */
@@ -1127,6 +1173,7 @@ function quickSync() {
   try { baldoneRecepcionCorregir_(); } catch (e) { console.error('baldoneRecepcionCorregir_: ' + e); }
   try { juanRecepcionQuitar_(); } catch (e) { console.error('juanRecepcionQuitar_: ' + e); }
   try { if (typeof felPasada_ === 'function') felPasada_(); } catch (e) { console.error('felPasada_: ' + e); }   // facturas automáticas (facturasfel.js): apagado de fábrica
+  try { regPorComprobarBuscar_(); } catch (e) { console.error('regPorComprobarBuscar_: ' + e); }   // va al final: puede tardar y no le quita tiempo a los envíos
 }
 /* Ejecútalo UNA vez desde el editor: deja el sync rápido cada 10 min y el completo a las 5 a.m. y 3 p.m. */
 function installSyncTriggers() {
@@ -1353,31 +1400,37 @@ function regMeta_(r) {
 }
 /* → { reserva } | { error } | { duda: true } */
 function regReserva_(code) {
-  var n = normCode_(code), cache = CacheService.getScriptCache(), mia = function (x) { return normCode_(x.code) === n; }, r = null;
+  var n = normCode_(code), r = null;
   if (n.length < 3 || String(code).length > 40) return { error: 'code-invalid' };
-  try { r = findInReservasSheet_(code); } catch (e) { var snap = snapshotRead_(); r = snap && snap.list.filter(mia)[0]; }
+  try { r = findInReservasSheet_(code); } catch (e) { var snap = snapshotRead_(); r = snap && snap.list.filter(function (x) { return normCode_(x.code) === n; })[0]; }
   if (r) return { reserva: r };
-  if (cache.get('reg_no_' + n)) return { error: 'code-invalid' };        // ya se buscó completo hace un momento
-  if (cache.get('reg_busca_' + n)) return { error: 'buscando' };         // un reintento mientras el primero sigue buscando
-  cache.put('reg_busca_' + n, '1', 300);
-  var lr = null, m = {};
-  try {
-    lr = listReservations_({ days: 365, fast: true, findCode: code }) || {}; m = lr.meta || {}; r = findInReservasSheet_(code);
-    if (!r && (r = (lr.reservations || []).filter(mia)[0])) syncReservasSheet_([r]);   // la hoja estaba ocupada: se anota ahora
-  } catch (e) { m = { error: String(e) }; }
-  cache.remove('reg_busca_' + n);
+  if (cacheLee_('reg_no_' + n)) return { error: 'code-invalid' };        // ya se buscó completo hace un momento
+  if (cacheLee_('reg_busca_' + n)) return { error: 'buscando' };         // un reintento mientras el primero sigue buscando
+  if (!buscarPermitido_('registro')) return { duda: true };              // no se buscó: se guarda por comprobar, nunca «no existe»
+  cachePon_('reg_busca_' + n, '1', 300);
+  var vivo = buscarEnVivo_(365, code);
+  try { r = vivo.de(code); } catch (e) { vivo.completa = false; }
+  try { CacheService.getScriptCache().remove('reg_busca_' + n); } catch (e) {}
   if (r) return { reserva: r };
-  if (m.reservationsStatus !== 200 || m.error || m.truncated || m.sheetWriteError) return { duda: true };
-  cache.put('reg_no_' + n, '1', 600);
+  if (!vivo.completa) return { duda: true };
+  cachePon_('reg_no_' + n, '1', 300);
   return { error: 'code-invalid' };
 }
-/* Correo al equipo, una vez por reserva y motivo cada 6 h; siempre queda en Envíos. Sin nombres de huéspedes. */
+/* Correo al equipo, una vez por reserva y motivo cada 6 h; siempre queda en Envíos. Sin nombres de huéspedes.
+   «por-comprobar» lleva además un máximo por hora entre todos. */
+var REG_DUDA_CORREOS_HORA_ = 10;
 function regAvisar_(motivo, meta, heading, para, rows) {
   logSend_('registro-' + motivo, meta, '', true, heading);
-  var cache = CacheService.getScriptCache(), k = 'reg_aviso_' + motivo + '_' + normCode_(meta.code); if (cache.get(k)) return true;
+  var k = 'reg_aviso_' + motivo + '_' + normCode_(meta.code), paras = [para]; if (cacheLee_(k)) return true;
+  if (motivo === 'por-comprobar') {
+    var lock = LockService.getScriptLock(), mio = false, van = 0; try { mio = lock.tryLock(5000); } catch (e) {}
+    try { van = incVan_('duda') < REG_DUDA_CORREOS_HORA_ ? incSumar_('duda') : 99; } catch (e) {} finally { if (mio) lock.releaseLock(); }
+    if (van > REG_DUDA_CORREOS_HORA_) return true;
+    if (van === REG_DUDA_CORREOS_HORA_) paras.push('<b>Este es el último correo de esta hora.</b> Si entran más, no llega otro: míralos en Envíos.');
+  }
   try {
-    var s = emailShell_({ eyebrow: 'Registro de huésped', heading: heading, paras: [para], rows: [['Reserva', meta.code], ['Propiedad', meta.propertyName]].concat(rows || []) });
-    if (sendMail_(adminEmails_(), 'Registro · ' + heading + ' · ' + meta.code, s.text, s.html)) { cache.put(k, '1', 21600); return true; }
+    var s = emailShell_({ eyebrow: 'Registro de huésped', heading: heading, paras: paras, rows: [['Reserva', meta.code], ['Propiedad', meta.propertyName]].concat(rows || []) });
+    if (sendMail_(adminEmails_(), 'Registro · ' + heading + ' · ' + meta.code, s.text, s.html)) { cachePon_(k, '1', 21600); return true; }
   } catch (e) { console.warn('regAvisar_: ' + e); }
   return false;
 }
@@ -1398,11 +1451,74 @@ function regPorComprobarPoner_(code, quitar) {
    algo se corta a la mitad, la siguiente pasada lo repite; el envío lo hace (y lo reintenta) regRecepcionEnviar_. */
 function regPorComprobarRevisar_() {
   var hechos = 0;
+  try { regReaparecidos_(); } catch (e) { console.error('regReaparecidos_: ' + e); }
   regPorComprobarLeer_().forEach(function (x) {
     if (hechos >= 5) return;
     try { if (regPorComprobarUno_(x)) hechos++; } catch (e) { console.error('regPorComprobarUno_: ' + e); }
   });
   return hechos;
+}
+/* La mejor fila de Reservas de cada código, con una sola lectura. */
+function reservasPorCodigo_() {
+  var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('Reservas'), m = {};
+  if (!sh || sh.getLastRow() < 2) return m;
+  sh.getRange(2, 1, sh.getLastRow() - 1, SCHEMA_['Reservas'].length).getValues().forEach(function (v) { var n = normCode_(v[0]); if (n && (!m[n] || rowScore_(v) > rowScore_(m[n]))) m[n] = v; });
+  Object.keys(m).forEach(function (n) { m[n] = rowToReservation_(m[n]); });
+  return m;
+}
+/* Fin de quickSync: hasta 20 códigos de la lista, los más viejos, con una sola búsqueda completa que no gasta el cupo de los huéspedes. Si
+   Hospitable respondió completo y no está, sale de la lista y queda en Seguimiento; sus filas y fotos no se tocan. Si está, ya
+   quedó en la hoja y la pasada siguiente lo completa. Uno de hace menos de 15 min espera: puede estar guardándose. */
+var REG_BUSCAR_POR_PASADA_ = 20;
+function regPorComprobarBuscar_() {
+  var lista = regPorComprobarLeer_().filter(function (x) { return Date.now() - x.t > 15 * 60000; }); if (!lista.length) return 0;
+  var hoja = reservasPorCodigo_(), fuera = 0;
+  lista = lista.filter(function (x) { return !hoja[x.c]; }).sort(function (a, b) { return a.t - b.t; }).slice(0, REG_BUSCAR_POR_PASADA_);
+  if (!lista.length) return 0;
+  var vivo = buscarEnVivo_(365), enVivo = {}; regBuscarCortada_(vivo);
+  if (!vivo.completa) return 0;
+  hoja = reservasPorCodigo_(); vivo.lista.forEach(function (r) { enVivo[normCode_(r.code)] = r; });
+  var sinAnotar = lista.filter(function (x) { return !hoja[x.c] && enVivo[x.c]; }).map(function (x) { return enVivo[x.c]; });
+  if (sinAnotar.length) syncReservasSheet_(sinAnotar);   // la hoja estaba ocupada: se anotan ahora
+  lista.forEach(function (x) { if (!hoja[x.c] && !enVivo[x.c] && regSeguimiento_('registro', x.c) && regPorComprobarPoner_(x.c, true)) fuera++; });
+  return fuera;
+}
+/* La búsqueda completa se cortó por tiempo 3 pasadas seguidas: así la lista no se limpia. Queda en Envíos y llega un correo, una vez al día. */
+var REG_CORTADAS_AVISO_ = 3;
+function regBuscarCortada_(vivo) {
+  try {
+    var p = PropertiesService.getScriptProperties(), antes = p.getProperty('REG_BUSCAR_CORTADA') || '{}', x = JSON.parse(antes), hoy = Utilities.formatDate(new Date(), 'America/Guatemala', 'yyyy-MM-dd');
+    if (vivo.completa) x.n = 0; else if (vivo.cortada) x.n = (x.n || 0) + 1; else return;
+    var avisa = x.n >= REG_CORTADAS_AVISO_ && x.dia !== hoy; if (avisa) x.dia = hoy;
+    if (JSON.stringify(x) !== antes) p.setProperty('REG_BUSCAR_CORTADA', JSON.stringify(x));
+    if (!avisa) return;
+    logSend_('busqueda-completa', {}, '', false, 'La búsqueda completa en Hospitable se cortó ' + x.n + ' veces seguidas');
+    correoBusqueda_('La búsqueda completa no termina', 'Se cortó por tiempo ' + x.n + ' veces seguidas. Los registros por comprobar que no tienen reserva siguen en la lista hasta que termine.', 'Este aviso llega como mucho una vez al día.');
+  } catch (e) { console.error('regBuscarCortada_: ' + e); }
+}
+/* Un registro que salió de la lista y cuya reserva apareció después: vuelve a la lista, se completa y su alerta se cierra. */
+function regReaparecidos_() {
+  var sh = incidenciasSheet_(), n = sh.getLastRow(), hoja = null; if (n < 2) return;
+  sh.getRange(2, 1, n - 1, 5).getValues().forEach(function (r, i) {
+    if (r[2] !== 'registro' || r[4] !== 'pendiente') return;
+    hoja = hoja || reservasPorCodigo_();
+    if (hoja[normCode_(r[1])] && regPorComprobarPoner_(r[1])) { sh.getRange(i + 2, 5).setValue('auto'); sh.getRange(i + 2, 6).setValue(nowISO_()); }
+  });
+}
+/* Alerta del panel (Seguimiento → Problemas por resolver), una por código y motivo. false: no se pudo anotar. */
+function regSeguimiento_(stage, code) {
+  try {
+    var sh = incidenciasSheet_(), n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 5).getValues() : [];
+    if (!v.some(function (r) { return normCode_(r[1]) === normCode_(code) && r[2] === stage && r[4] === 'pendiente'; }))
+      agregarFila_(sh, [nowISO_(), normCode_(code), stage, '', 'pendiente', '', '', '', '']);
+    return true;
+  } catch (e) { console.error('regSeguimiento_: ' + e); return false; }
+}
+function regYaSalio_(r) { var co = regRecepcionYmd_(r.checkout); return !!co && co < Utilities.formatDate(new Date(), 'America/Guatemala', 'yyyy-MM-dd'); }
+/* Si una pasada cortada ya la había dejado «pendiente», se cierra para que no salga después de la estadía. */
+function regRecepcionVencer_(ss, code) {
+  var sh = ss.getSheetByName('RecepcionProgramada'), f = sh && regRecepcionFila_(sh, code);
+  if (f && f.v[3] === 'pendiente') ponerFilas_(sh.getRange(f.fila, 4, 1, 5), [['vencida', f.v[4], new Date().toISOString(), '', 'la salida ya pasó: no se envió']]);
 }
 function regPorComprobarUno_(x) {
   var r = findInReservasSheet_(x.c), edad = Date.now() - x.t, DIA = 86400000;
@@ -1411,7 +1527,7 @@ function regPorComprobarUno_(x) {
     return false;
   }
   var lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) { return false; }
-  var meta = regMeta_(r), ss = SpreadsheetApp.openById(CFG_().SHEET_ID), est = SCHEMA_['Formularios'].length, sale = false, viejas = [], nueva = null, ms = function (v) { return v ? new Date(v).getTime() || 0 : 0; };
+  var meta = regMeta_(r), ss = SpreadsheetApp.openById(CFG_().SHEET_ID), est = SCHEMA_['Formularios'].length, sale = false, viejas = [], nueva = null, paso = regYaSalio_(r), ms = function (v) { return v ? new Date(v).getTime() || 0 : 0; };
   try {
     var filas = function (nombre, ancho, cb) {
       var sh = ss.getSheetByName(nombre); if (!sh || sh.getLastRow() < 2) return;
@@ -1431,14 +1547,15 @@ function regPorComprobarUno_(x) {
       var borrar = checkoutPlusMonths_(meta.checkout, CFG_().RETENTION_MONTHS);   // la fecha de siempre, ya con la salida de verdad
       filas('Documentos', 4, function (sh, i) { ponerFilas_(sh.getRange(i, 2, 1, 3), [[meta.code, meta.apartment, meta.checkin]]); sh.getRange(i, 9).setValue(borrar); });
       cierra(); foto();
-      regRecepcionPonerPendiente_(meta);
+      if (paso) regRecepcionVencer_(ss, meta.code); else regRecepcionPonerPendiente_(meta);
       markReservaStatus_(ss, meta.code, 'completo');
       SpreadsheetApp.flush();
       nueva.sh.getRange(nueva.i, est).setValue('completo'); sale = true;
     } else if (viejas.length) { cierra(); foto(); }
     SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }
-  if (sale) {
+  if (sale && paso) logSend_('recepcion-programada', meta, '', false, 'La salida ya pasó: el registro quedó completo y no se envió nada');
+  else if (sale && !reservaCancelada_(r)) {
     var rec = (getRegistration_({ code: x.c, rescan: true }) || {}).record || {};
     regBienvenida_(meta, (rec.contact && rec.contact.email) || (rec.booker && rec.booker.email));
     regCupoAvisar_(meta, (rec.guests || []).length);
@@ -1590,14 +1707,29 @@ function regRecepcionMarcarEnviado_(code, meta) {
    su hora, de hace más de 15 min), también. Una fila «enviando» de antes, sin hora, no se toca. */
 var REG_RECEP_INTENTOS_ = 6;
 function regRecepcionIntentos_(detalle) { var m = /^intento (\d+)/.exec(String(detalle || '')); return m ? Number(m[1]) : 0; }
+var REG_RECEP_VOLVIO_ = ' · volvió a estar activa';
+/* Una fila cerrada como «cancelada» cuya reserva vuelve a estar aceptada regresa a «pendiente», una sola vez, si aún no pasó la
+   salida y esa reserva no tiene una fila más nueva. */
+function regRecepcionVolver_(sh) {
+  var v = sh.getRange(2, 1, sh.getLastRow() - 1, REG_RECEP_CAB_.length).getValues(), ultima = {}, hoja = null, hoy = Utilities.formatDate(new Date(), 'America/Guatemala', 'yyyy-MM-dd'), viejo = ymdMas_(hoy, -60);
+  v.forEach(function (r, i) { ultima[normCode_(r[0])] = i; });
+  v.forEach(function (r, i) {
+    var n = normCode_(r[0]); if (r[3] !== 'cancelada' || ultima[n] !== i || String(r[7]).indexOf(REG_RECEP_VOLVIO_) >= 0 || regRecepcionYmd_(r[2]) < viejo) return;   // llegada de hace más de 60 días: ni se lee Reservas
+    hoja = hoja || reservasPorCodigo_(); var x = hoja[n];
+    if (!x || !/^accept/i.test(String(x.status || '')) || regRecepcionYmd_(x.checkout) < hoy) return;
+    var lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return;
+    try { if (sh.getRange(i + 2, 4).getValue() === 'cancelada') ponerFilas_(sh.getRange(i + 2, 3, 1, 6), [[regRecepcionYmd_(x.checkin), 'pendiente', r[4], new Date().toISOString(), '', REG_RECEP_VOLVIO_]]); } finally { lock.releaseLock(); }
+  });
+}
 function regRecepcionEnviar_() {
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('RecepcionProgramada');
   if (!sh || sh.getLastRow() < 2) return 0;
+  try { regRecepcionVolver_(sh); } catch (e) { console.error('regRecepcionVolver_: ' + e); }
   var v = sh.getRange(2, 1, sh.getLastRow() - 1, REG_RECEP_CAB_.length).getValues(), listos = [], faltan = regPorComprobarLeer_();
   v.forEach(function (r, i) {
     if (faltan.some(function (p) { return p.c === normCode_(r[0]); })) return;   // sigue por comprobar: sale cuando quede completo
     var cortada = r[3] === 'enviando' && r[6] && Date.now() - new Date(r[6]).getTime() > 15 * 60000 && regRecepcionIntentos_(r[7]) > 0;
-    if ((r[3] === 'pendiente' || cortada) && regRecepcionEsHora_(r[2])) listos.push({ fila: i + 2, code: String(r[0]), estado: r[3], van: regRecepcionIntentos_(r[7]) });
+    if ((r[3] === 'pendiente' || cortada) && regRecepcionEsHora_(r[2])) listos.push({ fila: i + 2, code: String(r[0]), estado: r[3], van: regRecepcionIntentos_(r[7]), volvio: String(r[7]).indexOf(REG_RECEP_VOLVIO_) >= 0 ? REG_RECEP_VOLVIO_ : '' });
   });
   if (!listos.length) return 0;
   listos.sort(function (a, b) { return a.van - b.van; });   // uno que falla no le quita el turno a los demás
@@ -1607,12 +1739,12 @@ function regRecepcionEnviar_() {
     listos.slice(0, 5).forEach(function (x) {
       /* Otra pasada ya lo tomó: se lee la fila otra vez con el candado. */
       if (sh.getRange(x.fila, 4).getValue() !== x.estado) return;
-      var n = x.van + 1, cierre = function (estado, detalle) { ponerFilas_(sh.getRange(x.fila, 4, 1, 5), [[estado, sh.getRange(x.fila, 5).getValue(), sh.getRange(x.fila, 6).getValue(), new Date().toISOString(), detalle]]); };
+      var n = x.van + 1, cierre = function (estado, detalle) { ponerFilas_(sh.getRange(x.fila, 4, 1, 5), [[estado, sh.getRange(x.fila, 5).getValue(), sh.getRange(x.fila, 6).getValue(), new Date().toISOString(), detalle + x.volvio]]); };
       if (n > REG_RECEP_INTENTOS_) { cierre('error', 'intento ' + x.van + ': se cortó'); regRecepcionNoSalio_(x.code); return; }
       cierre('enviando', 'intento ' + n); SpreadsheetApp.flush();
       var res = { ok: false, error: '' };
       try { res = regRecepcionMandar_(x.code); } catch (e) { res = { ok: false, error: String(e) }; }
-      if (res.cancelada) { cierre('cancelada', 'la reserva está cancelada: no se envió'); return; }
+      if (res.cancelada) { cierre('cancelada', 'la reserva está cancelada: no se envió'); logSend_('recepcion-programada', metaForCode_(x.code), '', false, 'La reserva está cancelada: el registro no se envió a la recepción'); return; }
       if (res.ok) cierre('enviado', 'salió a las ' + Utilities.formatDate(new Date(), 'America/Guatemala', 'HH:mm'));
       else cierre(n < REG_RECEP_INTENTOS_ ? 'pendiente' : 'error', ('intento ' + n + ': ' + String(res.error || 'falló')).slice(0, 300));
       if (!res.ok && n >= REG_RECEP_INTENTOS_) regRecepcionNoSalio_(x.code);
@@ -1623,11 +1755,7 @@ function regRecepcionEnviar_() {
 }
 /* Se acabaron los intentos: correo al equipo y alerta en el panel (Seguimiento → Problemas por resolver). Con el candado puesto. */
 function regRecepcionNoSalio_(code) {
-  try {
-    var sh = incidenciasSheet_(), n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 5).getValues() : [];
-    if (!v.some(function (r) { return normCode_(r[1]) === normCode_(code) && r[2] === 'recepcion' && r[4] === 'pendiente'; }))
-      agregarFila_(sh, [nowISO_(), normCode_(code), 'recepcion', '', 'pendiente', '', '', '', '']);
-  } catch (e) { console.error('regRecepcionNoSalio_: ' + e); }
+  regSeguimiento_('recepcion', code);
   try { regAvisar_('recepcion', metaForCode_(code), 'Registro sin salir a la recepción', 'Se intentó ' + REG_RECEP_INTENTOS_ + ' veces y no salió. El registro está guardado: envíalo a la recepción desde el panel.', []); } catch (e) { console.error('regRecepcionNoSalio_: ' + e); }
 }
 /* Lo mismo que submitForm_ manda a recepción (correo con el PDF y WhatsApp por ALMA), armado con lo último guardado. */
@@ -3394,8 +3522,8 @@ var INC_CORREOS_HORA_ = 10;   // correos de «no encuentra su reserva» por hora
 var INC_FILAS_HORA_ = 30;     // y filas por hora; pasado este, el servidor dice que no y el huésped ve que nos escriba por el chat
 function incClave_(que) { return 'inc_' + que + '_' + Math.floor(Date.now() / 3600000); }
 function incVan_(que) { return Number(CacheService.getScriptCache().get(incClave_(que)) || 0); }
-/* Cuenta uno más de esta hora y dice cuántos van. Solo dentro del candado de reportProblem_. */
-function incSumar_(que) { var n = incVan_(que) + 1; CacheService.getScriptCache().put(incClave_(que), String(n), 3700); return n; }
+/* Cuenta uno más de esta hora (o su peso) y dice cuántos van. Dentro del candado. */
+function incSumar_(que, peso) { var n = incVan_(que) + (peso || 1); CacheService.getScriptCache().put(incClave_(que), String(n), 3700); return n; }
 
 /* ¿Ya hay una pendiente con ese código? */
 function incRepetida_(sh, code, doc) {
@@ -3422,7 +3550,7 @@ function reportProblem_(body) {
     var sh = incidenciasSheet_();
     if (incRepetida_(sh, code, doc)) return { ok: true, duplicate: true };   // no dupliques: solo confirma
     if (!doc && incVan_('fila') >= INC_FILAS_HORA_) return { ok: false, error: 'tope' };   // otro llenó el cupo mientras se esperaba
-    agregarFila_(sh, [nowISO_(), comoTexto_(doc ? reserva.code : code), doc ? 'documento' : String(body.stage || '').slice(0, 20).replace(/^recepcion$/, ''),
+    agregarFila_(sh, [nowISO_(), comoTexto_(doc ? reserva.code : code), doc ? 'documento' : String(body.stage || '').slice(0, 20).replace(/^(recepcion|registro)$/, ''),
       String(body.device || '').slice(0, 200), 'pendiente', '', '', '', doc ? nota.texto : String(body.note || '').slice(0, 200)]);
     SpreadsheetApp.flush();
     if (!doc) { incSumar_('fila'); if (incVan_('correo') < INC_CORREOS_HORA_) correo = incSumar_('correo'); }
@@ -3471,7 +3599,7 @@ function listIncidents_() {
   var headers = SCHEMA_['Incidencias'];
   if (sh.getLastRow() < 2) return { ok: true, pending: [], frequent: [] };
   var rows = sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues();
-  var pending = [], frequent = [], writes = [];
+  var pending = [], frequent = [], writes = [], hoja = null;   // Reservas se lee una vez para todas, y solo si hace falta
 
   rows.forEach(function (r, i) {
     var status = String(r[4] || 'pendiente');
@@ -3484,8 +3612,9 @@ function listIncidents_() {
       linkedCode: String(r[6] || ''), errorType: String(r[7] || ''), note: String(r[8] || '')
     };
     if (status === 'pendiente') {
-      var hit = findInReservasSheet_(code);
-      if (item.stage === 'recepcion') { pending.push(item); return; }   // la cierra el equipo
+      if (item.stage === 'recepcion' || item.stage === 'registro') { pending.push(item); return; }   // la cierra el equipo; la de registro, también regReaparecidos_
+      hoja = hoja || reservasPorCodigo_();
+      var hit = hoja[normCode_(code)];
       // la del documento siempre tiene reserva: se cierra sola solo cuando el registro ya quedó completo
       if (hit && (!esDocumento_(item.stage) || String(hit.statusForm || '').toLowerCase() === 'completo')) {
         item.status = 'auto'; item.resolvedAt = new Date().getTime();

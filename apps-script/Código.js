@@ -1075,6 +1075,15 @@ function snapshotPatchStatus_(code, status) {
 /* Regenera la instantánea desde la hoja. Ejecútalo una vez tras publicar, o cuando edites la hoja a mano. */
 function rebuildSnapshot() { var l = listFromSheet_(); snapshotWriteList_(l); Logger.log('instantánea: ' + l.length + ' reservas'); return l.length; }
 
+/* Búsquedas en vivo por hora, entre todos (findReservation_ y submitForm_). quickSync ya trae lo nuevo cada 10 min (6 por
+   hora), así que solo busca quien reservó hace un momento o escribió mal su código: 1 o 2 cada uno. 20 alcanzan para unos
+   10 huéspedes así en la misma hora. Lo que ya está en la hoja no pasa por aquí. true: hay cupo, y cuenta una. */
+var BUSCAR_HORA_ = 20;
+function buscarPermitido_() {
+  if (incVan_('busca') >= BUSCAR_HORA_) return false;
+  var lock = LockService.getScriptLock(), mio = false; try { mio = lock.tryLock(5000); } catch (e) {}
+  try { return incVan_('busca') < BUSCAR_HORA_ && !!incSumar_('busca'); } finally { if (mio) lock.releaseLock(); }
+}
 function findReservation_(body) {
   var code = body.code || '';
   if (normCode_(code).length < 3) return { ok: false, error: 'code-too-short' };
@@ -1098,6 +1107,7 @@ function findReservation_(body) {
   //       'deep'  → 60 días (≈1-2 min). Segundo intento del huésped.
   var sync = body.sync || '';
   if (!sync) return { ok: false, error: 'not-found', canSync: 'quick' };
+  if (!buscarPermitido_()) return { ok: false, error: 'tope', canSync: sync === 'quick' ? 'quick' : 'deep' };   // no se buscó: no es «no existe»
 
   if (sync === 'quick') {
     try { listReservations_({ days: 90, fast: true, findCode: code }); } catch (e) {}
@@ -1359,6 +1369,7 @@ function regReserva_(code) {
   if (r) return { reserva: r };
   if (cache.get('reg_no_' + n)) return { error: 'code-invalid' };        // ya se buscó completo hace un momento
   if (cache.get('reg_busca_' + n)) return { error: 'buscando' };         // un reintento mientras el primero sigue buscando
+  if (!buscarPermitido_()) return { duda: true };                        // no se buscó: se guarda por comprobar, nunca «no existe»
   cache.put('reg_busca_' + n, '1', 300);
   var lr = null, m = {};
   try {

@@ -5,6 +5,7 @@
    4. con Hospitable caído o a medias se guarda «por comprobar» y sale solo cuando la reserva aparece;
    5. más personas que el cupo: se guarda y el equipo se entera; la lista tiene un límite;
    6. el teléfono no repite un código que no existe y espera si el servidor sigue buscando.
+   7. búsquedas en Hospitable: un cupo por hora entre todos; lo que está en la hoja no lo usa.
    node .github/registro-servidor.js apps-script */
 process.env.SOLO_CARGAR = '1';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -109,6 +110,18 @@ prueba('una reserva confirmada para 7 en un alojamiento de 6 no avisa', () => { 
 prueba('la lista tiene un límite', () => { nueva([FILA('HMC3')]); manda('HMC3', 500); return H().length === 40 && F()[0][15] === 40 && avisos().length === 1; });
 prueba('una lista mal armada no tumba el registro', () => { nueva([FILA('HMC4')]); return ctx.submitForm_({ reservation: { code: 'HMC4' }, form: { guests: 'x' } }).ok && F().length === 1; });
 
+/* 7 */
+const busca = (code, sync) => ctx.findReservation_({ code, sync });
+prueba('las búsquedas de los dos caminos comparten un cupo por hora', () => { nueva(); for (let i = 0; i < 9; i++) { busca('NOESTA' + i, 'quick'); busca('NOESTA' + i, 'deep'); } manda('NOESTAA'); manda('NOESTAB'); const van = pedidos;
+  const a = busca('NOESTAC', 'quick'), b = busca('NOESTAC', 'deep'); return van > 0 && pedidos === van && a.error === 'tope' && a.canSync === 'quick' && b.error === 'tope' && b.canSync === 'deep'; });
+prueba('pasado el cupo, el registro queda por comprobar, nunca «no existe»', () => { const van = pedidos, r = manda('HMT1'); return r.ok && r.porComprobar && F()[0][18] === 'por comprobar' && pedidos === van; });
+prueba('y sale solo cuando la reserva aparece', () => { ver().Reservas.filas.push(FILA('HMT1')); pasada(); return F()[0][18] === 'completo' && recepcion.length === 1; });
+prueba('una reserva que ya está en la hoja nunca se frena ni gasta cupo', () => { ver().Reservas.filas.push(FILA('HMT2')); const llena = [busca('HMT2', ''), busca('HMT2', 'quick'), busca('HMT2', 'deep')].every((x) => x.ok) && manda('HMT2').ok && !manda('HMT2').porComprobar;
+  nueva([FILA('HMT3')]); for (let i = 0; i < 60; i++) busca('HMT3', 'quick'); enHospitable = [HOS('HMT4')]; return llena && busca('HMT4', 'quick').ok; });
+prueba('abrir Hola con un código que no está, sin buscar, tampoco gasta', () => { nueva(); for (let i = 0; i < 60; i++) busca('NOESTA', ''); enHospitable = [HOS('HMT5')]; return busca('HMT5', 'quick').ok; });
+prueba('a la hora siguiente hay cupo otra vez', () => { nueva(); for (let i = 0; i < 25; i++) busca('NOESTA' + i, 'quick'); const antes = busca('NOESTAZ', 'quick').error; const D0 = ctx.Date; ctx.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(RELOJ() + 60 * MIN); } static now() { return RELOJ() + 60 * MIN; } };
+  let luego; try { luego = busca('NOESTAZ', 'quick').error; } finally { ctx.Date = D0; } return antes === 'tope' && luego === 'not-found'; });
+
 /* 6 · teléfono */
 (async () => {
   const D = fs.readFileSync(path.join(APP, 'data.jsx'), 'utf8'), fn = /\n  async submitForm\([\s\S]*?\n  \},/.exec(D)[0].trim().replace(/,$/, '');
@@ -118,5 +131,8 @@ prueba('una lista mal armada no tumba el registro', () => { nueva([FILA('HMC4')]
   ok(await corre([{ error: 'timeout' }, { error: 'buscando' }, { error: 'buscando' }, { error: 'buscando' }, { ok: true }]) === 'true,,5', 'y si el servidor sigue buscando, espera');
   ok(await corre([{ error: 'timeout' }]) === 'false,timeout,3', 'los demás fallos se reintentan 3 veces, como antes');
   ok(await corre([{ error: 'timeout' }], true) === 'true,,3' && await corre([{ error: 'no-guardado' }], true) === 'false,no-guardado,3', 'si se cortó pero el servidor sí lo guardó, cuenta como enviado');
+  const fr = /\n  async findReservation\([\s\S]*?\n  \},/.exec(D)[0].trim().replace(/,$/, ''), o = vm.runInNewContext('({ ' + fr + ' })', { findReservation: () => null });
+  Object.assign(o, { isConnected: () => true, saveReservation() {}, cachedReservation: () => null, call: async () => ({ raw: true, json: { ok: false, error: 'tope', canSync: 'quick' } }) });
+  const t = await o.findReservation('X', 'quick'); ok(t.timedOut === true && t.canSync === 'quick' && !t.reservation, 'si no se buscó, el teléfono ofrece intentar otra vez o avisar, no dice que no existe');
   process.exit(fallo);
 })();

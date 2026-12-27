@@ -337,20 +337,33 @@ const docListo = (d) => !!(d && d.file && !d.reading && (!d.error || d.manual) &
 const soloFaltaNumero = (d) => !!d && !docListo(d) && docListo({ ...d, pideId: false });
 
 /* ---------- BOOKER — ¿quién reserva? (self / tercero + datos del encargado) ---------- */
-function BookerScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
+const encargadoListo = (b) => !!(docListo(b.doc) && (b.phone?.number || "").trim() && (b.email || "").trim());
+/* En grupos grandes solo los conductores suben documento; los acompañantes van con su nombre. */
+function docsDe(form, res) {
+  const docs = form.docs || [], count = cuentaHuespedes(form, res), largeCap = res.maxCapacity > 8;
+  const drivers = Math.min(Math.max(1, form.drivers || 1), count);
+  const listos = Array.from({ length: count }).every((_, i) => (largeCap && i >= drivers ? !!((docs[i] && docs[i].name) || "").trim() : docListo(docs[i])));
+  return { docs, count, largeCap, drivers, listos };
+}
+/* El primer paso con un documento pendiente ("booker" o "docs"), o "" si están todos. Lo usan los pasos y finish. */
+function pasoQueFalta(form, res) {
+  if (form.booker?.type === "third" && !encargadoListo(form.booker)) return "booker";
+  return docsDe(form, res).listos ? "" : "docs";
+}
+const faltaEncargado = (t, b) => (soloFaltaNumero(b.doc) ? t.faltaNumero : t.requiredFields);
+const faltaDocs = (t, x) => (x.docs.slice(0, x.largeCap ? x.drivers : x.count).some(soloFaltaNumero) ? t.faltaNumero : x.largeCap ? t.allDriversRequired : t.allDocsRequired);
+
+function BookerScreen({ t, res, form, setForm, revisar, onBack, onNext, onSwitchLang }) {
   const b = form.booker;
-  const [err, setErr] = useStateO("");
+  const managerReady = () => encargadoListo(b);
+  const [err, setErr] = useStateO(() => (revisar && b.type === "third" && !managerReady() ? faltaEncargado(t, b) : ""));
   const errRef = useRefO(null);
   const setB = (patch) => setForm((prev) => ({ ...prev, booker: { ...prev.booker, ...patch } }));
   const updateDoc = (patch) => setForm((prev) => ({ ...prev, booker: { ...prev.booker, doc: { ...prev.booker.doc, ...patch } } }));
-  const managerReady = () => {
-    const d = b.doc || {};
-    return docListo(d) && (b.phone?.number || "").trim() && (b.email || "").trim();
-  };
   const proceed = () => {
     setErr("");
     if (!b.type) { avisar(setErr, errRef, t.bookerPick); return; }
-    if (b.type === "third" && !managerReady()) { avisar(setErr, errRef, soloFaltaNumero(b.doc) ? t.faltaNumero : t.requiredFields); return; }
+    if (b.type === "third" && !managerReady()) { avisar(setErr, errRef, faltaEncargado(t, b)); return; }
     onNext();
   };
   const opt = (value, title, desc) => (
@@ -430,10 +443,10 @@ function countElegidoDe(f, res) {
   const n = f.count || 0;
   return n > 0 && n !== (res && res.reservedGuests) && (f.docs || []).slice(0, n).filter((d) => d && (d.name || "").trim()).length >= n;
 }
-function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
+function DocsScreen({ t, res, form, setForm, revisar, onBack, onNext, onSwitchLang }) {
   const max = cupoDe(res);
-  const count = cuentaHuespedes(form, res);
-  const [err, setErr] = useStateO("");
+  const pedidos = docsDe(form, res), { docs, count, largeCap, drivers, listos: allDone } = pedidos;
+  const [err, setErr] = useStateO(() => (revisar && !allDone ? faltaDocs(t, pedidos) : ""));
   const errRef = useRefO(null);
   const setCount = (n) => {
     setForm((prev) => {
@@ -449,17 +462,10 @@ function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
       return { ...prev, docs };
     });
   };
-  const docs = form.docs || [];
-  const largeCap = res.maxCapacity > 8;
-  const drivers = Math.min(Math.max(1, form.drivers || 1), count);
   const setDrivers = (n) => setForm((prev) => ({ ...prev, drivers: Math.min(Math.max(1, n), count) }));
   const mismatch = count !== res.reservedGuests;
-  const nameOk = (d) => d && (d.name || "").trim();
-  const allDone = largeCap
-    ? Array.from({ length: count }).every((_, i) => (i < drivers ? docListo(docs[i]) : nameOk(docs[i])))
-    : Array.from({ length: count }).every((_, i) => docListo(docs[i]));
   const proceed = () => {
-    if (!allDone) { avisar(setErr, errRef, docs.slice(0, largeCap ? drivers : count).some(soloFaltaNumero) ? t.faltaNumero : largeCap ? t.allDriversRequired : t.allDocsRequired); return; }
+    if (!allDone) { avisar(setErr, errRef, faltaDocs(t, pedidos)); return; }
     onNext();
   };
   return (

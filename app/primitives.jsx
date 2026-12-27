@@ -456,7 +456,7 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
     reader.onload = async () => {
       // comprimir ANTES de guardar: esta versión es la que se muestra, se
       // guarda en el dispositivo y se envía al backend.
-      update({ file: file.name, dataUrl: reader.result, reading: true, error: null, manual: false, relectura: false, name: "", id: "" });
+      update({ file: file.name, fileId: "", dataUrl: reader.result, reading: true, error: null, manual: false, relectura: false, name: "", id: "" });
       const small = await compressDocPhoto(reader.result);
       update({ dataUrl: small });
       setStage("read");

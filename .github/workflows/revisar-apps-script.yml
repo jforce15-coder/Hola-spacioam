@@ -18,6 +18,7 @@ on:
       - ".github/ficha-propiedad.js"
       - ".github/facturas-fel.js"
       - ".github/hoja-segura.js"
+      - ".github/documento-huesped.js"
       - "app/**"
       - "build/**"
       - "index.html"
@@ -65,6 +66,10 @@ jobs:
       - name: Lo de afuera entra a la hoja como texto, y el registro del huésped se guarda igual (dobles, sin internet)
         # 22-dic-2026: un «=…» escrito en un formulario público se volvía fórmula en la hoja con los datos de todos.
         run: node .github/hoja-segura.js apps-script
+
+      - name: Ningún huésped trabado por la foto de su documento (dobles, sin internet)
+        # 26-dic-2026: un huésped pasó casi una hora con una foto nítida; todo fallo del lector decía «no se lee».
+        run: node .github/documento-huesped.js apps-script
 
       - name: JSON y .clasp.json
         run: |

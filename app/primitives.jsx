@@ -332,6 +332,20 @@ async function compressDocPhoto(dataUrl, budget = 420000) {
   } catch (e) { return dataUrl; }
 }
 
+/* Por qué no hubo lectura (26-dic-2026). «invalid» y «notId» hablan de la foto; estos tres son nuestros, y al huésped se le
+   dice así. Antes cualquier fallo del servidor decía «no logramos leer el documento» y él repetía la foto en vano. */
+function motivoLectura(e) {
+  const m = String((e && e.message) || e || "");
+  if (m === "rate-limit") return "tope";
+  if (m === "timeout" || m === "network-error") return "red";
+  return "servicio";
+}
+/* El detalle que acompaña al motivo sale de una lista cerrada: un mensaje de error puede traer pedazos de lo leído. */
+function detalleLectura(e) {
+  const m = String((e && e.message) || e || ""), http = /^anthropic HTTP (\d{3})\b/.exec(m);
+  if (http) return "http-" + http[1];
+  return /^(rate-limit|timeout|network-error|code-required|code-invalid|no-anthropic-key|anthropic-failed|invalid-image|respuesta-(cortada|rechazada|vacia))$/.test(m) ? m : "otro";
+}
 async function readDocumentAI(dataUrl, opts) {
   const o = opts || {};
   const src = /^data:(.*?);base64,/.test(dataUrl || "") ? await downscaleForAI(dataUrl) : dataUrl;
@@ -339,7 +353,7 @@ async function readDocumentAI(dataUrl, opts) {
   if (!m) return { ok: false, reason: "invalid" };
   const media_type = m[1], data = m[2];
   const supported = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-  if (!supported.includes(media_type)) return { ok: false, reason: "invalid", canManual: true };
+  if (!supported.includes(media_type)) return { ok: false, reason: "invalid" };
   const prompt = `Eres un lector de documentos de identidad (DPI de Guatemala, pasaportes, licencias, cédulas de cualquier país).
 Las fotos las toman huéspedes con el teléfono: es NORMAL que tengan sombras, reflejos, brillo del plástico, poca luz, estén giradas, de lado o de cabeza, o algo inclinadas. Eso NO es motivo para rechazar.
 ${o.enhanced ? "Esta imagen fue pasada a escala de grises y se le estiró el contraste para atenuar sombras y reflejos.\n" : ""}Haz tu mejor esfuerzo por leer el NOMBRE COMPLETO y el NÚMERO del documento. Si la imagen está girada, léela mentalmente girada.
@@ -363,18 +377,19 @@ Reglas:
         messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image", source: { type: "base64", media_type, data } }] }],
       });
     } else {
-      return { ok: false, reason: "invalid", isDocument: true, canManual: true };
+      return { ok: false, reason: "servicio", detalle: "sin-lector" };
     }
     const jm = /\{[\s\S]*\}/.exec(resp);
-    if (!jm) return { ok: false, reason: "invalid", canManual: true };
-    const j = JSON.parse(jm[0]);
+    if (!jm) return { ok: false, reason: "servicio", detalle: "sin-json" };
+    let j;
+    try { j = JSON.parse(jm[0]); } catch (e) { return { ok: false, reason: "servicio", detalle: "json-roto" }; }
     const rotation = [90, 180, 270].includes(+j.rotation) ? +j.rotation : 0;
     if (j.is_document === false) return { ok: false, reason: "notId", isDocument: false, rotation };
     // el nombre manda: si lo leyó, la lectura sirve aunque el modelo la marque "no legible"
     if (!(j.full_name || "").trim()) return { ok: false, reason: "invalid", isDocument: true, rotation };
     return { ok: true, isDocument: true, name: (j.full_name || "").trim(), id: (j.id_number || "").trim(), docType: j.doc_type, rotation };
   } catch (e) {
-    return { ok: false, reason: "invalid", isDocument: true, canManual: true };
+    return { ok: false, reason: motivoLectura(e), detalle: detalleLectura(e) };
   }
 }
 
@@ -384,7 +399,8 @@ async function readDocumentRobust(dataUrl, opts) {
   const av = opts && opts.avanzado ? { avanzado: true } : {};   // «Intentar de nuevo»: misma foto, modelo más avanzado
   let img = dataUrl, res = await readDocumentAI(img, av);
   if (res.rotation) { img = await rotateDataUrl(img, res.rotation); if (!res.ok) res = await readDocumentAI(img, av); }
-  if (!res.ok && res.reason !== "notId") {
+  // solo si la foto no se leyó: con el lector caído o en su tope, otra llamada no ayuda y gasta otra lectura
+  if (!res.ok && res.reason === "invalid") {
     const enh = await enhanceForAI(img), r2 = await readDocumentAI(enh, { ...av, enhanced: true });
     if (r2.ok || r2.reason === "notId") {
       if (r2.rotation) img = await rotateDataUrl(img, r2.rotation);
@@ -394,6 +410,29 @@ async function readDocumentRobust(dataUrl, opts) {
   // un documento siempre se guarda en horizontal
   try { const im = await loadImg(img); if (im.height > im.width * 1.08 && res.isDocument !== false) { img = await rotateDataUrl(img, 270); } } catch (e) {}
   return { ...res, image: img };
+}
+
+/* Qué ve el huésped cuando no hubo lectura: el texto de lo que pasó de verdad y la salida principal. Desde el primer
+   fallo, la principal es seguir con esa misma foto y escribir los datos; solo si la foto no parece un documento va
+   primero tomar otra (escribir los datos queda al lado). */
+function docSalida(d, t) {
+  const propio = { servicio: t.docServicio, tope: t.docTope, red: t.docRed }[d.error];
+  return {
+    texto: propio || (d.error === "notId" ? t.docNotId : d.relectura ? t.docInvalid2 : t.docInvalid),
+    principal: d.error === "notId" ? "foto" : "manual",
+    releer: d.error === "red" || (d.error !== "tope" && !d.relectura),   // en el tope no sirve; la relectura es una sola
+    consejos: !propio && !!d.relectura,
+  };
+}
+/* Dos fallos del mismo huésped: el equipo se entera por las incidencias de siempre (Seguimiento y su correo). */
+const DOC_FALLOS_AVISO = 2;
+async function avisarDocTrabado(d, attempts, res) {
+  if (attempts < DOC_FALLOS_AVISO || d.avisado) return false;
+  const B = window.Backend, code = (B && B.reservaActual) || "";
+  let admin = ""; try { admin = localStorage.getItem("spacioam_admin_session") || ""; } catch (e) {}
+  if (!code || admin || !B.reportProblem) return false;   // si lo llena el equipo, ya lo sabe
+  const r = await B.reportProblem({ code, stage: "documento", note: res.reason + (res.detalle ? " · " + res.detalle : "") }).catch(() => null);
+  return !!(r && r.ok && !r.local);   // sin red no cuenta: se intenta otra vez en el siguiente fallo
 }
 
 /* ---------- DOCUMENT UPLOADER (upload → AI read → confirm / correct) ---------- */
@@ -428,12 +467,13 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
         update({ reading: false, error: null, name: res.name, id: res.id, isDocument: true });
       } else {
         const attempts = (d.attempts || 0) + 1;
-        // 1st–2nd try: inline retry with escalating tips.
+        // 1st–2nd try: inline message; the main button is «keep this photo + type the data» (docSalida).
         // 3rd try on an image we DO recognize as a document but can't read
         // cleanly → offer the friendly fallback popup (clear photo OR keep
         // this photo + type the data). The photo is always kept & submitted.
-        const showFallback = attempts >= 3 && res.isDocument === true;
-        update({ reading: false, error: res.reason, canManual: !!res.canManual, attempts, lastWasDocument: !!res.isDocument, showFallback });
+        const showFallback = attempts >= 3 && res.reason === "invalid" && res.isDocument === true;
+        update({ reading: false, error: res.reason, attempts, lastWasDocument: !!res.isDocument, showFallback });
+        if (await avisarDocTrabado(d, attempts, res)) update({ avisado: true });
       }
     };
     reader.readAsDataURL(file);
@@ -449,9 +489,20 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
     setStage("");
     if (res.image && res.image !== foto) update({ dataUrl: res.image });
     if (res.ok) update({ reading: false, error: null, relectura: false, name: res.name, id: res.id, isDocument: true });
-    else update({ reading: false, error: res.reason, canManual: true, relectura: true, attempts, lastWasDocument: !!res.isDocument,
-      showFallback: attempts >= 3 && res.isDocument === true });
+    else {
+      update({ reading: false, error: res.reason, relectura: true, attempts, lastWasDocument: !!res.isDocument,
+        showFallback: attempts >= 3 && res.reason === "invalid" && res.isDocument === true });
+      if (await avisarDocTrabado(d, attempts, res)) update({ avisado: true });
+    }
   };
+  const salida = d.error ? docSalida(d, t) : null;
+  const usarManual = () => update({ showFallback: false, manual: true, error: null, isDocument: true });
+  const salidaBtn = (label, onClick, principal) => (
+    <button key={label} className="sp-btn" onClick={onClick}
+      style={{ flex: principal ? "1 1 100%" : "1 1 auto", background: principal ? C.negro : C.white, color: principal ? C.alabaster : C.negro,
+        border: principal ? "none" : `1px solid ${C.grisCalido}`, borderRadius: 12, padding: principal ? "14px 16px" : "10px 14px", minHeight: principal ? 50 : 44,
+        fontFamily: C.sans, fontSize: principal ? 14 : 12, letterSpacing: "0.02em", cursor: "pointer", fontWeight: principal ? 600 : 500 }}>{label}</button>
+  );
   const showFields = d.file && !d.reading && (!d.error || d.manual);
   const pickBtn = (iconName, label, onClick, primary) => (
     <button className="sp-btn" onClick={onClick}
@@ -490,21 +541,21 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
       )}
 
       {d.error && !d.manual && (
-        <div style={{ marginTop: 14, background: "#FBEEEA", border: "1px solid rgba(233,130,106,.3)", borderRadius: 12, padding: "14px 16px" }}>
+        <div role="alert" style={{ marginTop: 14, background: "#FBEEEA", border: "1px solid rgba(233,130,106,.3)", borderRadius: 12, padding: "14px 16px" }}>
           <div style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
             {d.dataUrl && <img src={d.dataUrl} alt="" style={{ width: 46, height: 46, borderRadius: 9, objectFit: "cover", flexShrink: 0, border: `1px solid ${C.grisCalido}` }} />}
             <div style={{ minWidth: 0 }}>
               <p style={{ fontFamily: C.sans, fontSize: 12, color: C.negro, lineHeight: 1.55, margin: 0, letterSpacing: "0.01em" }}>
-                {d.relectura ? t.docInvalid2 : d.error === "notId" ? t.docNotId : t.docInvalid}
+                {salida.texto}
               </p>
-              {d.relectura && <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, lineHeight: 1.5, margin: "7px 0 0", letterSpacing: "0.02em" }}>{t.docTips}</p>}
+              {salida.consejos && <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, lineHeight: 1.5, margin: "7px 0 0", letterSpacing: "0.02em" }}>{t.docTips}</p>}
             </div>
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-            <button className="sp-btn" onClick={() => (d.relectura ? camRef.current.click() : releer())} style={{ background: C.negro, color: C.alabaster, border: "none",
-              borderRadius: 10, padding: "9px 15px", minHeight: 44, fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", cursor: "pointer", fontWeight: 500 }}>{d.relectura ? t.docRetake : t.retry}</button>
-            {(d.canManual || d.relectura) && <button onClick={() => update({ manual: true, error: null, isDocument: true })} className="sp-link" style={{ background: "transparent", border: "none", minHeight: 44,
-              fontFamily: C.sans, fontSize: 11, color: C.tierra, cursor: "pointer", letterSpacing: "0.02em", textDecoration: "underline" }}>{t.docFallbackManual}</button>}
+            {salida.principal === "manual"
+              ? [salidaBtn(t.docFallbackManual, usarManual, true), salidaBtn(t.docRetake, () => camRef.current.click(), false)]
+              : [salidaBtn(t.docRetake, () => camRef.current.click(), true), salidaBtn(t.docFallbackManual, usarManual, false)]}
+            {salida.releer && salidaBtn(t.retry, releer, false)}
           </div>
         </div>
       )}
@@ -522,16 +573,8 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
             {d.dataUrl && <img src={d.dataUrl} alt="" style={{ width: "100%", maxHeight: 150, objectFit: "contain", borderRadius: 12, border: `1px solid ${C.grisCalido}`, background: C.beige, marginBottom: 14 }} />}
             <p style={{ fontFamily: C.sans, fontSize: 12.5, color: C.tierra, lineHeight: 1.6, margin: "0 0 18px", letterSpacing: "0.01em" }}>{t.docFallbackBody}</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <button className="sp-btn" onClick={() => { update({ showFallback: false }); camRef.current.click(); }}
-                style={{ background: C.negro, color: C.alabaster, border: "none", borderRadius: 12, padding: "13px 16px", minHeight: 44,
-                  fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.04em", cursor: "pointer", fontWeight: 500, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                <Icon name="camera" size={15} color={C.alabaster} /> {t.docFallbackUpload}
-              </button>
-              <button className="sp-btn" onClick={() => update({ showFallback: false, manual: true, error: null, isDocument: true })}
-                style={{ background: C.white, color: C.negro, border: `1px solid ${C.grisCalido}`, borderRadius: 12, padding: "13px 16px", minHeight: 44,
-                  fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.04em", cursor: "pointer", fontWeight: 500, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                <Icon name="edit" size={15} color={C.negro} /> {t.docFallbackManual}
-              </button>
+              {salidaBtn(t.docFallbackManual, usarManual, true)}
+              {salidaBtn(t.docFallbackUpload, () => { update({ showFallback: false }); camRef.current.click(); }, false)}
             </div>
             <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, lineHeight: 1.5, margin: "14px 0 0", textAlign: "center", letterSpacing: "0.02em" }}>{t.docFallbackTip}</p>
           </div>

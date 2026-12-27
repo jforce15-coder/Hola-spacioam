@@ -394,16 +394,29 @@ function BookerScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
 }
 
 /* ---------- DOCUMENTS FIRST (count + each guest's ID via AI read) ---------- */
+/* Cuántos huéspedes se registran: el número de la reserva, hasta que el huésped toca otro (countElegido). Antes el
+   formulario guardaba el número al abrir y, si la reserva cambiaba de 2 a 1, seguía pidiendo el documento de un segundo. */
+function cuentaHuespedes(form, res) {
+  const f = form || {}, r = res || {};
+  return (f.countElegido && f.count) || r.reservedGuests || f.count || 1;
+}
+/* Un borrador de antes no dice si el número lo eligió el huésped: cuenta como elegido solo si ya llenó a todos. */
+function countElegidoDe(f, res) {
+  if (!f) return false;
+  if (f.countElegido !== undefined) return !!f.countElegido;
+  const n = f.count || 0;
+  return n > 0 && n !== (res && res.reservedGuests) && (f.docs || []).slice(0, n).filter((d) => d && (d.name || "").trim()).length >= n;
+}
 function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
   const max = res.maxCapacity;
-  const count = form.count || res.reservedGuests || 1;
+  const count = cuentaHuespedes(form, res);
   const [err, setErr] = useStateO("");
   const errRef = useRefO(null);
   const setCount = (n) => {
     setForm((prev) => {
       const docs = [...(prev.docs || [])];
       while (docs.length < n) docs.push({});
-      return { ...prev, count: n, docs };
+      return { ...prev, count: n, countElegido: true, docs };
     });
   };
   const updateDoc = (i, patch) => {
@@ -416,7 +429,7 @@ function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
   const docs = form.docs || [];
   const largeCap = res.maxCapacity > 8;
   const drivers = Math.min(Math.max(1, form.drivers || 1), count);
-  const setDrivers = (n) => setForm((prev) => ({ ...prev, drivers: Math.min(Math.max(1, n), prev.count || count) }));
+  const setDrivers = (n) => setForm((prev) => ({ ...prev, drivers: Math.min(Math.max(1, n), count) }));
   const mismatch = count !== res.reservedGuests;
   const docOk = (d) => d && d.file && !d.reading && (!d.error || d.manual) && (d.name || "").trim();
   const nameOk = (d) => d && (d.name || "").trim();

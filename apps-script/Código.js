@@ -3209,12 +3209,11 @@ function docNota_(note) {
 }
 var INC_CODIGO_MAX_ = 40;
 var INC_CORREOS_HORA_ = 10;   // correos de «no encuentra su reserva» por hora, entre todos; pasado el tope, solo se guarda
-function incCorreoPermitido_() {
-  var cache = CacheService.getScriptCache(), k = 'inc_correo_' + Math.floor(Date.now() / 3600000), n = Number(cache.get(k) || 0);
-  if (n >= INC_CORREOS_HORA_) return false;
-  cache.put(k, String(n + 1), 3700);
-  return true;
-}
+var INC_FILAS_HORA_ = 30;     // y filas por hora; pasado este, el servidor dice que no y el huésped ve que nos escriba por el chat
+function incClave_(que) { return 'inc_' + que + '_' + Math.floor(Date.now() / 3600000); }
+function incVan_(que) { return Number(CacheService.getScriptCache().get(incClave_(que)) || 0); }
+/* Cuenta uno más de esta hora y dice cuántos van. Solo dentro del candado de reportProblem_. */
+function incSumar_(que) { var n = incVan_(que) + 1; CacheService.getScriptCache().put(incClave_(que), String(n), 3700); return n; }
 
 function reportProblem_(body) {
   var code = String(body.code || '').trim();
@@ -3226,8 +3225,9 @@ function reportProblem_(body) {
     if (!reserva) return { ok: false, error: 'code-invalid' };
     if (String(reserva.statusForm || '').toLowerCase() === 'completo') return { ok: true, listo: true };   // ya terminó: nada que avisar
   }
+  if (!doc && incVan_('fila') >= INC_FILAS_HORA_) return { ok: false, error: 'tope' };   // antes del candado: no hace esperar a nadie
   // buscar la repetida, guardar y contar el correo van en un solo candado; el correo sale después, ya sin él
-  var correo = true, lock = LockService.getScriptLock();
+  var correo = 0, lock = LockService.getScriptLock();
   try { lock.waitLock(25000); } catch (e) { return { ok: false, error: 'ocupado' }; }
   try {
     var sh = incidenciasSheet_();
@@ -3239,10 +3239,11 @@ function reportProblem_(body) {
         return { ok: true, duplicate: true };
       }
     }
+    if (!doc && incVan_('fila') >= INC_FILAS_HORA_) return { ok: false, error: 'tope' };   // otro llenó el cupo mientras se esperaba
     agregarFila_(sh, [nowISO_(), comoTexto_(doc ? reserva.code : code), doc ? 'documento' : String(body.stage || '').slice(0, 20),
       String(body.device || '').slice(0, 200), 'pendiente', '', '', '', doc ? nota.texto : String(body.note || '').slice(0, 200)]);
     SpreadsheetApp.flush();
-    if (!doc) correo = incCorreoPermitido_();
+    if (!doc) { incSumar_('fila'); if (incVan_('correo') < INC_CORREOS_HORA_) correo = incSumar_('correo'); }
   } finally { lock.releaseLock(); }
 
   if (doc) {
@@ -3267,7 +3268,8 @@ function reportProblem_(body) {
     var shell = emailShell_({
       eyebrow: 'Incidencia de huésped',
       heading: 'Un huésped no encuentra su reserva',
-      paras: ['El huésped intentó validar su código y, tras buscar en vivo, la reserva no apareció. Ya está registrada en Seguimiento → Problemas por resolver.'],
+      paras: ['El huésped intentó validar su código y, tras buscar en vivo, la reserva no apareció. Ya está registrada en Seguimiento → Problemas por resolver.']
+        .concat(correo === INC_CORREOS_HORA_ ? ['<b>Este es el último correo de esta hora.</b> Si entran más, no llega otro correo: hay más en Seguimiento → Problemas por resolver.'] : []),
       rows: [
         ['Código ingresado', code],
         ['Búsqueda realizada', body.stage === 'deep' ? 'Ampliada (60 días)' : 'Rápida (5 días)'],

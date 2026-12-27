@@ -283,6 +283,9 @@ const T = {
     /* done */
     regFallaTitle: "Tu registro no salió",
     regFallaBody: "No pudimos confirmar tu reserva. Escríbenos por el chat de tu reserva y te ayudamos a terminarlo.",
+    regDudaTitle: "No pudimos confirmar tu registro",
+    regDudaBody: "Envíalo otra vez; si ya nos había llegado, no se duplica. Si sigue sin salir, escríbenos por el chat de tu reserva.",
+    regReenviar: "Enviar otra vez", regReenviando: "Enviando…",
     doneTitle: "Todo listo",
     doneSub: "Tu registro fue enviado. El corazón ya empezó a sentir que este viaje está por empezar.",
     doneQuote: "Nos llena de emoción la posibilidad de compartir este espacio contigo.",
@@ -642,6 +645,9 @@ const T = {
 
     regFallaTitle: "Your registration wasn't sent",
     regFallaBody: "We couldn't confirm your reservation. Message us in your reservation chat and we'll help you finish.",
+    regDudaTitle: "We couldn't confirm your registration",
+    regDudaBody: "Send it again; if we already got it, it won't be duplicated. If it still doesn't go through, message us in your reservation chat.",
+    regReenviar: "Send again", regReenviando: "Sending…",
     doneTitle: "All set",
     doneSub: "Your check-in has been sent. The heart already feels this journey is about to begin.",
     doneQuote: "We're filled with joy at the chance to share this space with you.",
@@ -1606,6 +1612,12 @@ const Backend = {
       if (err === "buscando" && esperas++ < 5) { i--; await new Promise((res) => setTimeout(res, 30000)); continue; }
       if (i < 2) await new Promise((res) => setTimeout(res, 2500 * (i + 1)));
     }
+    // se cortó la conexión, pero a veces el servidor sí lo guardó: se le pregunta antes de decir que no
+    try {
+      const c = await this.call("findReservation", { code: reservation && reservation.code, sync: "" });
+      const x = ((c.raw ? c.json : c) || {}).reservation;
+      if (x && x.statusForm === "completo" && !/^(no-guardado|ocupado)$/.test((last && last.error) || "")) return { ok: true, confirmado: true };
+    } catch (e) {}
     return last || { ok: false };
   },
   async createAccount(payload) {

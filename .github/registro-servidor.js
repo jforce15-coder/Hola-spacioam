@@ -28,6 +28,7 @@ ctx.sendMail_ = (a, asunto, texto, html) => { cartas.push({ a, asunto, html: Str
 ctx.adminEmails_ = () => 'equipo@prueba.test'; ctx.guestWelcomeContent_ = (m) => ({ subject: 'Bienvenida ' + m.propertyName, text: '', html: '' });
 ctx.contactsFor_ = (p) => ({ emails: ['recepcion de ' + p], whatsapps: [] });
 ctx.notifyStation_ = (m, g, pdf, a) => { recepcion.push({ m, g, a: a[0], texto: ctx.stationMailContent_(m, g).text, pdf }); return { ok: true }; };
+ctx.notifyWhatsApp_ = () => ({ ok: false, error: 'sin-numeros' });
 const cod = fs.readFileSync(path.join(DIR, 'Código.js'), 'utf8'); let hecho = '';
 vm.runInContext(/\nfunction buildRegistrationPdf_\([\s\S]*?\n\}/.exec(cod)[0], ctx);
 ctx.Utilities.newBlob = (h) => { hecho = String(h); return { getAs: () => ({ setName: () => ({ html: String(h) }) }) }; };
@@ -38,6 +39,12 @@ const gente = (n) => Array.from({ length: n }, (_, i) => ({ name: 'Persona Inven
 const manda = (code, n, meta) => ctx.submitForm_({ reservation: Object.assign({ code, propertyName: 'Otra Casa', apartment: '99', checkin: '2020-01-01', checkout: '2020-01-09', maxCapacity: 50, cupo: 50 }, meta), form: { booker: { type: 'self' }, guests: gente(n || 2), contact: { email: 'ana@ejemplo.com' }, count: n || 2 } });
 const F = () => ver().Formularios.filas.slice(1), H = () => ver().Huespedes.filas.slice(1), avisos = () => cartas.filter((c) => c.a === 'equipo@prueba.test');
 const HOS = (code, o) => Object.assign({ id: code, code, property_id: 'p1', check_in: DIA(-1), check_out: DIA(2), guests: { total: 2 }, reservation_status: { current: { category: 'accepted' } } }, o);
+
+/* una pasada de quickSync, y el reloj movido */
+const pasada = () => { const n = ctx.regPorComprobarRevisar_(); ctx.regRecepcionEnviar_(); return n; };
+const RELOJ = Date.now; const hace = (ms) => { const l = JSON.parse(props.REG_POR_COMPROBAR); l.forEach((x) => { x.t -= ms; }); props.REG_POR_COMPROBAR = JSON.stringify(l); };
+const enLista = () => JSON.parse(props.REG_POR_COMPROBAR || '[]').length, R = () => ver().RecepcionProgramada.filas.slice(1), MIN = 60000, DOC = (k) => ver().Documentos.filas.slice(1).map((d) => d[k]);
+const pend = (code, filaRes) => { nueva(); modo = 'caido'; manda(code); if (filaRes) ver().Reservas.filas.push(FILA(code, filaRes)); };
 
 /* 1 */
 prueba('lo guardado sale de la reserva, no de lo que manda el teléfono', () => { nueva([FILA('HMA1')]); const r = manda('hm-a1');
@@ -67,12 +74,35 @@ prueba('un reintento mientras se busca no abre otra búsqueda', () => { nueva();
 ['caido', 'medias'].forEach((m) => prueba('Hospitable ' + (m === 'caido' ? 'caído' : 'a medias') + ': se guarda «por comprobar», avisa al equipo y espera', () => { nueva(); modo = m; const r = manda('HMP1');
   return r.ok && r.porComprobar && F()[0][18] === 'por comprobar' && H().length === 2 && !recepcion.length && cartas.length === 1 && cartas[0].a === 'equipo@prueba.test'; }));
 prueba('mientras la reserva no aparezca, se queda guardado', () => ctx.regPorComprobarRevisar_() === 0 && F()[0][18] === 'por comprobar');
-prueba('cuando aparece, se completa con sus datos y sale una sola vez', () => { ver().Reservas.filas.push(FILA('HMP1')); const n = ctx.regPorComprobarRevisar_(); const otra = ctx.regPorComprobarRevisar_();
+prueba('cuando aparece, se completa con sus datos y sale una sola vez', () => { ver().Reservas.filas.push(FILA('HMP1')); const n = pasada(); const otra = pasada();
   return n === 1 && otra === 0 && F()[0].slice(1, 6).join() === ['HMP1', 'Casa Inventada', '12', DIA(-1), DIA(2)].join() && F()[0][18] === 'completo' && H().every((h) => h[2] === '12') && ver().Reservas.filas[1][10] === 'completo'
     && recepcion.length === 1 && recepcion[0].a === 'recepcion de Casa Inventada' && recepcion[0].g.length === 2 && /Capacidad: hasta 4/.test(recepcion[0].texto) && cartas.filter((c) => c.a === 'ana@ejemplo.com').length === 1; });
 prueba('la lista por comprobar tiene límite', () => { nueva(); modo = 'caido'; const r = Array.from({ length: 52 }, (_, i) => manda('HMQ' + i, 1)); return r.filter((x) => x.ok).length === 50 && r[51].error === 'ocupado' && F().length === 50; });
 prueba('si no se pudo guardar por comprobar, no dice que sí', () => { nueva(); modo = 'caido'; const g = ctx.submitFormSave_; ctx.submitFormSave_ = () => { throw new Error('x'); }; let r; try { r = manda('HMP2'); } finally { ctx.submitFormSave_ = g; } return r.ok === false; });
+prueba('si el correo de la recepción falla, se reintenta en la pasada siguiente', () => { pend('HMR1', {}); const bien = ctx.notifyStation_; ctx.notifyStation_ = () => ({ ok: false, error: 'x' });
+  try { pasada(); } finally { ctx.notifyStation_ = bien; } const antes = recepcion.length, estado = R()[0][3]; pasada(); pasada(); return antes === 0 && estado === 'pendiente' && recepcion.length === 1 && R()[0][3] === 'enviado' && R().length === 1; });
+prueba('y deja de intentarlo a las 6 veces', () => { pend('HMR2', {}); const bien = ctx.notifyStation_; let n = 0; ctx.notifyStation_ = () => { n++; return { ok: false, error: 'x' }; };
+  try { for (let i = 0; i < 9; i++) pasada(); } finally { ctx.notifyStation_ = bien; } return n === 6 && R()[0][3] === 'error'; });
+prueba('si la pasada se corta antes de terminar, la siguiente la completa', () => { pend('HMR3', {}); const m = ctx.markReservaStatus_; ctx.markReservaStatus_ = () => { throw new Error('corte'); };
+  try { ctx.regPorComprobarRevisar_(); } catch (e) {} finally { ctx.markReservaStatus_ = m; } const quedo = enLista() === 1 && F()[0][18] === 'por comprobar' && R()[0][3] === 'pendiente';
+  pasada(); return quedo && enLista() === 0 && F()[0][18] === 'completo' && R().length === 1 && recepcion.length === 1; });
+prueba('un envío cortado a la mitad se retoma a los 15 minutos, no antes', () => { pend('HMR4', {}); ctx.regPorComprobarRevisar_(); const f = R()[0]; f[3] = 'enviando'; f[7] = 'intento 1'; f[6] = new Date(RELOJ() - 5 * MIN).toISOString(); ctx.regRecepcionEnviar_(); const antes = recepcion.length;
+  f[6] = new Date(RELOJ() - 16 * MIN).toISOString(); ctx.regRecepcionEnviar_(); return antes === 0 && recepcion.length === 1; });
+prueba('una fila «enviando» de antes, sin hora, no se toca', () => { nueva([FILA('HMR5')]); manda('HMR5'); const f = R()[0]; f[3] = 'enviando'; f[6] = ''; f[7] = ''; ctx.regRecepcionEnviar_(); return recepcion.length === 1; });
+prueba('un código recién anotado sin filas se queda en la lista; a los 15 minutos sale', () => { nueva([FILA('HMR6')]); ctx.regPorComprobarPoner_('HMR6'); pasada(); const antes = enLista(); hace(16 * MIN); pasada(); return antes === 1 && enLista() === 0; });
+prueba('las fotos: en la duda, 3 meses desde hoy; al completar, desde la salida de verdad', () => { nueva(); modo = 'caido'; const mes = (d) => new Date(d).toISOString().slice(0, 10);
+  ctx.submitForm_({ reservation: { code: 'HMR7', checkout: '2020-01-09' }, form: { guests: [{ name: 'Persona Inventada', main: true, docImage: 'data:image/jpeg;base64,xx' }] } }); const antes = mes(DOC(8)[0]); ver().Reservas.filas.push(FILA('HMR7', { co: '2099-02-10' })); pasada();
+  return antes === mes(ctx.checkoutPlusMonths_('', 3)) && mes(DOC(8)[0]) === '2099-05-10' && DOC(9)[0] === false; });
+prueba('a los 30 días sin aparecer, el equipo se entera una vez y no se borra nada', () => { pend('HMR8'); cartas = []; hace(29 * 1440 * MIN); pasada(); const antes = cartas.length; hace(2 * 1440 * MIN); pasada(); pasada(); return antes === 0 && avisos().length === 1 && enLista() === 0 && F().length === 1 && H().length === 2; });
+prueba('si ya entró un registro más nuevo, el viejo se cierra sin salir', () => { pend('HMR9', {}); F()[0][0] = new Date(RELOJ() - 8 * 60 * MIN).toISOString(); H().forEach((h) => { h[0] = F()[0][0]; }); manda('HMR9', 3); const antes = recepcion.length, bienv = cartas.filter((c) => c.a === 'ana@ejemplo.com').length; pasada();
+  const g = ctx.getRegistrationScan_('HMR9').record.guests; return antes === 1 && recepcion.length === 1 && cartas.filter((c) => c.a === 'ana@ejemplo.com').length === bienv && F()[0][18] === 'reemplazado' && F()[1][18] === 'completo' && g.length === 3 && enLista() === 0; });
+['HMG1', 'HMG2'].forEach((c, i) => prueba(i ? 'si no se guardó pero salió a la recepción, sigue como antes' : 'si no se guardó y el envío era para después, no dice que quedó', () => { nueva([FILA(c, i ? {} : { ci: DIA(9), co: DIA(12) })]); const g = ctx.submitFormSave_; ctx.submitFormSave_ = () => { throw new Error('x'); }; let r; try { r = manda(c); } finally { ctx.submitFormSave_ = g; }
+  return i ? r.ok && recepcion.length === 1 : r.ok === false && r.error === 'no-guardado' && !cartas.length; }));
+prueba('la bienvenida va a un solo correo válido', () => ['a@ejemplo.com,b@ejemplo.com', 'a@ejemplo.com b@ejemplo.com', 'nada'].every((c) => { nueva([FILA('HMW1')]); const r = ctx.submitForm_({ reservation: { code: 'HMW1' }, form: { guests: gente(1), contact: { email: c } } }); return r.ok && !cartas.length; })
+  && (() => { nueva([FILA('HMW1')]); ctx.submitForm_({ reservation: { code: 'HMW1' }, form: { guests: gente(1), contact: { email: ' Ana@Ejemplo.com ' } } }); return cartas.length === 1; })());
+
 /* 5 */
+prueba('un cupo de 1 sí avisa; sin dato en la hoja, no', () => { nueva([FILA('HMU1', { n: 1, cap: 1 }), FILA('HMU2', { n: '', cap: '' })]); manda('HMU2', 2); const sin = avisos().length; manda('HMU1', 2); return sin === 0 && avisos().length === 1 && /hasta 2/.test(recepcion[0].texto); });
 prueba('más personas que el cupo: se guarda todo, sale a la recepción y el equipo se entera una vez', () => { nueva([FILA('HMC1')]); manda('HMC1', 6); manda('HMC1', 6);
   return H().length === 6 && recepcion[0].g.length === 6 && avisos().length === 1 && /Más personas que el cupo/.test(avisos()[0].asunto) && !/Persona Inventada/.test(avisos()[0].html); });
 prueba('una reserva confirmada para 7 en un alojamiento de 6 no avisa', () => { nueva([FILA('HMC2', { n: 7, cap: 6 })]); manda('HMC2', 7); return H().length === 7 && !avisos().length && /Personas autorizadas: 7/.test(recepcion[0].texto); });
@@ -82,10 +112,11 @@ prueba('una lista mal armada no tumba el registro', () => { nueva([FILA('HMC4')]
 /* 6 · teléfono */
 (async () => {
   const D = fs.readFileSync(path.join(APP, 'data.jsx'), 'utf8'), fn = /\n  async submitForm\([\s\S]*?\n  \},/.exec(D)[0].trim().replace(/,$/, '');
-  const corre = async (resp) => { let n = 0; const o = vm.runInNewContext('({ ' + fn + ' })', { setTimeout: (f) => f(), Promise, String });
-    Object.assign(o, { isConnected: () => true, firmaDe: () => '', call: async () => { const x = resp[Math.min(n++, resp.length - 1)]; if (x.error) throw new Error(x.error); return x; } }); const r = await o.submitForm({ code: 'X' }, {}); return [r.ok, r.error || '', n].join(); };
+  const corre = async (resp, guardada) => { let n = 0; const o = vm.runInNewContext('({ ' + fn + ' })', { setTimeout: (f) => f(), Promise, String });
+    Object.assign(o, { isConnected: () => true, firmaDe: () => '', call: async (a) => { if (a === 'findReservation') return { raw: true, json: { reservation: guardada ? { statusForm: 'completo' } : null } }; const x = resp[Math.min(n++, resp.length - 1)]; if (x.error) throw new Error(x.error); return x; } }); const r = await o.submitForm({ code: 'X' }, {}); return [r.ok, r.error || '', n].join(); };
   ok(await corre([{ error: 'code-invalid' }]) === 'false,code-invalid,1', 'el teléfono no repite un código que no existe');
   ok(await corre([{ error: 'timeout' }, { error: 'buscando' }, { error: 'buscando' }, { error: 'buscando' }, { ok: true }]) === 'true,,5', 'y si el servidor sigue buscando, espera');
   ok(await corre([{ error: 'timeout' }]) === 'false,timeout,3', 'los demás fallos se reintentan 3 veces, como antes');
+  ok(await corre([{ error: 'timeout' }], true) === 'true,,3' && await corre([{ error: 'no-guardado' }], true) === 'false,no-guardado,3', 'si se cortó pero el servidor sí lo guardó, cuenta como enviado');
   process.exit(fallo);
 })();

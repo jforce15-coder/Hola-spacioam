@@ -115,9 +115,9 @@ function DoneLightbox({ t, falla, onClose }) {
     const tm = falla ? 0 : setTimeout(() => { setShow(false); setTimeout(onClose, 380); }, 6000);   // si no salió, espera a que lo lea
     return () => { cancelAnimationFrame(a); clearTimeout(tm); };
   }, []);
-  const close = () => { setShow(false); setTimeout(onClose, 380); };
+  const close = () => { if (falla && falla.enviando) return; setShow(false); setTimeout(onClose, 380); };
   return (
-    <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 420, display: "grid", placeItems: "center", padding: 22,
+    <div onClick={close} role={falla ? "alertdialog" : undefined} aria-label={falla ? (falla.reserva ? t.regFallaTitle : t.regDudaTitle) : undefined} aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 420, display: "grid", placeItems: "center", padding: 22,
       background: "rgba(62,63,63,.55)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)",
       opacity: show ? 1 : 0, transition: "opacity .36s var(--ease)" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "min(400px,100%)", background: "var(--surface,#fff)", borderRadius: 28,
@@ -129,16 +129,20 @@ function DoneLightbox({ t, falla, onClose }) {
           </span>
         </div>
         <div style={{ fontFamily: "var(--serif)", fontSize: 26, color: "var(--fg,#3E3F3F)", lineHeight: 1.12, letterSpacing: "-0.01em" }}>
-          {falla ? t.regFallaTitle : t.doneTitle || (es ? "Tu registro quedó listo" : "Your registration is complete")}
+          {falla ? (falla.reserva ? t.regFallaTitle : t.regDudaTitle) : t.doneTitle || (es ? "Tu registro quedó listo" : "Your registration is complete")}
         </div>
         <p style={{ fontFamily: "var(--sans)", fontSize: 13, color: "var(--fg-muted,#6F6867)", lineHeight: 1.7, letterSpacing: "0.02em", margin: "10px 0 0" }}>
-          {falla ? t.regFallaBody : es ? "Ya tienes todo en Mi espacio: llegada, Wi\u2011Fi, parqueo y la guía de la casa."
+          {falla ? (falla.reserva ? t.regFallaBody : t.regDudaBody) : es ? "Ya tienes todo en Mi espacio: llegada, Wi\u2011Fi, parqueo y la guía de la casa."
               : "Everything is in Mi espacio now: arrival, Wi\u2011Fi, parking and the house guide."}
         </p>
-        <button onClick={close} className="sp-btn" style={{ marginTop: 22, background: "var(--fg,#3E3F3F)", color: "var(--bg,#FAFAFA)", border: "none",
+        {falla && !falla.reserva && (
+          <div style={{ marginTop: 22 }}><Btn full disabled={falla.enviando} onClick={falla.reenviar}>{falla.enviando ? <><Spinner /> {t.regReenviando}</> : t.regReenviar}</Btn></div>
+        )}
+        {falla && !falla.reserva ? (falla.enviando ? null : <button onClick={close} className="sp-row" style={{ marginTop: 8, background: "transparent", border: "none", padding: "10px 16px", minHeight: 44,
+          fontFamily: "var(--sans)", fontSize: 12, letterSpacing: "0.06em", color: "var(--fg-muted,#6F6867)", cursor: "pointer" }}>{t.seekClose}</button>) : <button onClick={close} className="sp-btn" style={{ marginTop: 22, background: "var(--fg,#3E3F3F)", color: "var(--bg,#FAFAFA)", border: "none",
           borderRadius: 999, padding: "13px 26px", minHeight: 44, fontFamily: "var(--sans)", fontSize: 11.5, letterSpacing: "0.14em", textTransform: "uppercase", cursor: "pointer", fontWeight: 500 }}>
           {falla ? t.seekClose : es ? "Ver mi espacio" : "See my space"}
-        </button>
+        </button>}
       </div>
     </div>
   );
@@ -153,8 +157,9 @@ function App() {
   const [form, setForm] = useStateA(emptyForm(boot.res));
   const [tile, setTile] = useStateA(null);
   const [adminPreview, setAdminPreview] = useStateA(false);
+  const resAbierta = useRefA(null); resAbierta.current = res;   // la reserva que está en pantalla cuando responde el servidor
   const [doneToast, setDoneToast] = useStateA(false);
-  const [regFalla, setRegFalla] = useStateA(false);
+  const [regFalla, setRegFalla] = useStateA(null);   // el registro no salió: { reserva } o { reenviar, enviando }
   const [acctOpen, setAcctOpen] = useStateA(false);
   const [acctNudge, setAcctNudge] = useStateA(false);
   const [inviteEmail, setInviteEmail] = useStateA("");
@@ -491,14 +496,27 @@ function App() {
     try { Backend.formCompleted && Backend.formCompleted(res.code); } catch (e) {}
     // 2) send to backend (Sheets + Drive) — non-blocking; demo works offline
     try {
-      Backend.submitForm(
+      const enviado = records[res.id];
+      const mandar = () => Backend.submitForm(
         { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout, maxCapacity: res.maxCapacity, cupo: res.cupo },
         { booker: records[res.id].booker, guests, contact: form.contact, count: cuantos, acceptedRulesAt: completedAt, startedAt, completedBy }
-      ).then((r) => {
-        if (!r || !/^(code-invalid|ocupado|no-guardado)$/.test(r.error || "")) return;
-        // el servidor no lo guardó: no se le dice que quedó listo, y lo escrito sigue ahí para enviarlo otra vez
-        dropLocalRecord(res); setDoneToast(false); setTile(null); setStage("rules"); setRegFalla(true);
-      }).catch(() => {});
+      ).catch(() => null).then((r) => {
+        const abierta = () => resAbierta.current && normCode(resAbierta.current.code) === normCode(res.code);
+        if (r && (r.ok || r.offline)) {
+          if (!completedRecordFor(res)) { const st = loadStore(); saveStore({ ...st, records: { ...(st.records || {}), [res.id]: enviado } }); }   // salió al enviarlo otra vez
+          return abierta();
+        }
+        // no quedó guardado, o no lo sabemos: no se le dice que quedó listo, y lo escrito sigue ahí para enviarlo otra vez
+        dropLocalRecord(res);
+        if (!abierta()) return false;   // ya está en otra reserva: ahí no se le mueve nada
+        setDoneToast(false); setTile(null); setStage("rules");
+        setRegFalla(r && r.error === "code-invalid" ? { reserva: true } : { reenviar: () => {
+          setRegFalla({ enviando: true });
+          mandar().then((salio) => { if (salio) { setRegFalla(null); setDoneToast(true); goBento(res, siblings.length ? siblings : [res]); } });
+        } });
+        return false;
+      });
+      mandar();
     } catch (e) { /* offline / no endpoint */ }
     // 3) el huésped entra directo a Mi espacio; el aviso es un lightbox que se
     //    cierra solo (antes había una pantalla intermedia con un botón).
@@ -599,7 +617,7 @@ function App() {
       )}
       <div style={adminPreview && stage !== "admin" ? { paddingTop: 38 } : undefined} key={stage + (tile || "") + (res?.id || "")}>{view}</div>
       {doneToast && <DoneLightbox t={t} onClose={() => setDoneToast(false)} />}
-      {regFalla && <DoneLightbox t={t} falla onClose={() => setRegFalla(false)} />}
+      {regFalla && <DoneLightbox t={t} falla={regFalla} onClose={() => setRegFalla(null)} />}
       {acctNudge && !acctOpen && res && stage === "bento" && (
         <AccountNudge t={t} onOpen={() => { setAcctNudge(false); setAcctOpen(true); }} onDismiss={dismissAcct} />
       )}

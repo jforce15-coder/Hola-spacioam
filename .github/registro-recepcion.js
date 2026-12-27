@@ -41,7 +41,7 @@ const ctx = {
   Utilities: { formatDate: fmt, sleep() {}, base64Encode: () => '', computeDigest: () => [] },
   CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove() {} }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
-  SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => hojas[n] || null, insertSheet: (n) => (hojas[n] = hoja([])) }) },
+  SpreadsheetApp: { flush() {}, openById: () => ({ getSheetByName: (n) => hojas[n] || null, insertSheet: (n) => (hojas[n] = hoja([])) }) },
   uf_: () => ({ getResponseCode: () => 200, getContentText: () => '{"ok":true}' })
 };
 vm.createContext(ctx);

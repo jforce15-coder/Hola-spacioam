@@ -1604,12 +1604,14 @@ function regRecepcionIntentos_(detalle) { var m = /^intento (\d+)/.exec(String(d
 function regRecepcionEnviar_() {
   var sh = SpreadsheetApp.openById(CFG_().SHEET_ID).getSheetByName('RecepcionProgramada');
   if (!sh || sh.getLastRow() < 2) return 0;
-  var v = sh.getRange(2, 1, sh.getLastRow() - 1, REG_RECEP_CAB_.length).getValues(), listos = [];
+  var v = sh.getRange(2, 1, sh.getLastRow() - 1, REG_RECEP_CAB_.length).getValues(), listos = [], faltan = regPorComprobarLeer_();
   v.forEach(function (r, i) {
+    if (faltan.some(function (p) { return p.c === normCode_(r[0]); })) return;   // sigue por comprobar: sale cuando quede completo
     var cortada = r[3] === 'enviando' && r[6] && Date.now() - new Date(r[6]).getTime() > 15 * 60000 && regRecepcionIntentos_(r[7]) > 0;
     if ((r[3] === 'pendiente' || cortada) && regRecepcionEsHora_(r[2])) listos.push({ fila: i + 2, code: String(r[0]), estado: r[3], van: regRecepcionIntentos_(r[7]) });
   });
   if (!listos.length) return 0;
+  listos.sort(function (a, b) { return a.van - b.van; });   // uno que falla no le quita el turno a los demás
   var lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return 0;
   var enviados = 0;
   try {
@@ -1617,19 +1619,31 @@ function regRecepcionEnviar_() {
       /* Otra pasada ya lo tomó: se lee la fila otra vez con el candado. */
       if (sh.getRange(x.fila, 4).getValue() !== x.estado) return;
       var n = x.van + 1, cierre = function (estado, detalle) { ponerFilas_(sh.getRange(x.fila, 4, 1, 5), [[estado, sh.getRange(x.fila, 5).getValue(), sh.getRange(x.fila, 6).getValue(), new Date().toISOString(), detalle]]); };
-      if (n > REG_RECEP_INTENTOS_) { cierre('error', 'intento ' + x.van + ': se cortó'); return; }
+      if (n > REG_RECEP_INTENTOS_) { cierre('error', 'intento ' + x.van + ': se cortó'); regRecepcionNoSalio_(x.code); return; }
       cierre('enviando', 'intento ' + n); SpreadsheetApp.flush();
       var res = { ok: false, error: '' };
       try { res = regRecepcionMandar_(x.code); } catch (e) { res = { ok: false, error: String(e) }; }
+      if (res.cancelada) { cierre('cancelada', 'la reserva está cancelada: no se envió'); return; }
       if (res.ok) cierre('enviado', 'salió a las ' + Utilities.formatDate(new Date(), 'America/Guatemala', 'HH:mm'));
       else cierre(n < REG_RECEP_INTENTOS_ ? 'pendiente' : 'error', ('intento ' + n + ': ' + String(res.error || 'falló')).slice(0, 300));
+      if (!res.ok && n >= REG_RECEP_INTENTOS_) regRecepcionNoSalio_(x.code);
       if (res.ok) enviados++;
     });
   } finally { lock.releaseLock(); }
   return enviados;
 }
+/* Se acabaron los intentos: correo al equipo y alerta en el panel (Seguimiento → Problemas por resolver). Con el candado puesto. */
+function regRecepcionNoSalio_(code) {
+  try {
+    var sh = incidenciasSheet_(), n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 5).getValues() : [];
+    if (!v.some(function (r) { return normCode_(r[1]) === normCode_(code) && r[2] === 'recepcion' && r[4] === 'pendiente'; }))
+      agregarFila_(sh, [nowISO_(), normCode_(code), 'recepcion', '', 'pendiente', '', '', '', '']);
+  } catch (e) { console.error('regRecepcionNoSalio_: ' + e); }
+  try { regAvisar_('recepcion', metaForCode_(code), 'Registro sin salir a la recepción', 'Se intentó ' + REG_RECEP_INTENTOS_ + ' veces y no salió. El registro está guardado: envíalo a la recepción desde el panel.', []); } catch (e) { console.error('regRecepcionNoSalio_: ' + e); }
+}
 /* Lo mismo que submitForm_ manda a recepción (correo con el PDF y WhatsApp por ALMA), armado con lo último guardado. */
 function regRecepcionMandar_(code) {
+  try { if (reservaCancelada_(findInReservasSheet_(code))) return { ok: false, cancelada: true }; } catch (e) {}   // sin hoja no se sabe: sale igual
   var reg = getRegistration_({ code: code });
   if (!reg || !reg.ok) return { ok: false, error: 'registro-no-encontrado' };
   var rec = reg.record, meta = metaForCode_(code);
@@ -3419,7 +3433,7 @@ function reportProblem_(body) {
     var sh = incidenciasSheet_();
     if (incRepetida_(sh, code, doc)) return { ok: true, duplicate: true };   // no dupliques: solo confirma
     if (!doc && incVan_('fila') >= INC_FILAS_HORA_) return { ok: false, error: 'tope' };   // otro llenó el cupo mientras se esperaba
-    agregarFila_(sh, [nowISO_(), comoTexto_(doc ? reserva.code : code), doc ? 'documento' : String(body.stage || '').slice(0, 20),
+    agregarFila_(sh, [nowISO_(), comoTexto_(doc ? reserva.code : code), doc ? 'documento' : String(body.stage || '').slice(0, 20).replace(/^recepcion$/, ''),
       String(body.device || '').slice(0, 200), 'pendiente', '', '', '', doc ? nota.texto : String(body.note || '').slice(0, 200)]);
     SpreadsheetApp.flush();
     if (!doc) { incSumar_('fila'); if (incVan_('correo') < INC_CORREOS_HORA_) correo = incSumar_('correo'); }
@@ -3482,6 +3496,7 @@ function listIncidents_() {
     };
     if (status === 'pendiente') {
       var hit = findInReservasSheet_(code);
+      if (item.stage === 'recepcion') { pending.push(item); return; }   // la cierra el equipo
       // la del documento siempre tiene reserva: se cierra sola solo cuando el registro ya quedó completo
       if (hit && (!esDocumento_(item.stage) || String(hit.statusForm || '').toLowerCase() === 'completo')) {
         item.status = 'auto'; item.resolvedAt = new Date().getTime();
@@ -4206,8 +4221,9 @@ function ymdMas_(ymd, n) {
   var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n));
   return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
 }
+function reservaCancelada_(r) { return !!r && /cancel|declin|denied|expired|rechaz/i.test(String(r.status || '')); }
 function propEnVentana_(r, hoy) {
-  if (!r || /cancel|declin|denied|expired|rechaz/i.test(String(r.status || ''))) return false;
+  if (!r || reservaCancelada_(r)) return false;
   var desde = ymdMas_(r.checkin, -PROP_VENTANA_DIAS_), hasta = ymdMas_(r.checkout || r.checkin, PROP_VENTANA_DIAS_);
   return !!(desde && hasta && hoy >= desde && hoy <= hasta);
 }

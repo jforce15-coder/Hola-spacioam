@@ -58,6 +58,27 @@ function dropLocalRecord(res) {
   if (changed) saveStore({ ...store, records });
 }
 
+/* ---- LO ESCRITO, EN ESTE TELÉFONO ----
+   Solo mientras el servidor no lo tiene (reserva recién hecha, sin conexión): el texto, sin fotos. Se borra cuando el
+   servidor lo guarda o el registro sale, y a los 7 días. */
+const BORRADOR_KEY = "spacioam_borrador", BORRADOR_DIAS = 7;
+function borradorLeer(code) {
+  try {
+    const b = JSON.parse(localStorage.getItem(BORRADOR_KEY));
+    if (!b || !b.form) return null;
+    if (Date.now() - b.at > BORRADOR_DIAS * 86400000) { localStorage.removeItem(BORRADOR_KEY); return null; }
+    return b.code === normCode(code) ? b : null;
+  } catch (e) { return null; }
+}
+function borradorGuardar(code, step, f) {
+  const sinFoto = (d) => { if (!d) return d; const { dataUrl, _sig, ...rest } = d; return rest; };
+  const b = { code: normCode(code), at: Date.now(), step, form: { ...f, docs: (f.docs || []).map(sinFoto), booker: f.booker ? { ...f.booker, doc: sinFoto(f.booker.doc) } : f.booker } };
+  try { localStorage.setItem(BORRADOR_KEY, JSON.stringify(b)); } catch (e) {}
+  return b.at;
+}
+/* at: borra solo si sigue siendo esa copia (otro paso pudo guardar una más nueva) */
+function borradorBorrar(code, at) { const b = borradorLeer(code); if (b && (!at || b.at === at)) try { localStorage.removeItem(BORRADOR_KEY); } catch (e) {} }
+
 function emptyForm(res) {
   return {
     booker: { type: null, doc: {}, phone: { code: "+502", number: "" }, emergency: { code: "+502", number: "" }, email: "" },
@@ -188,18 +209,23 @@ function App() {
     };
     const src = f || form;
     const payload = { ...src, docs: (src.docs || []).map(pack), booker: src.booker ? { ...src.booker, doc: pack(src.booker.doc) } : src.booker };
+    const local = adminPreview ? 0 : borradorGuardar(res.code, step, payload);
     Backend.saveDraft({ code: res.code, step,
       reservation: { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout },
-      form: payload }).then((r) => { if (r && r.ok && r.ids) Object.assign(ids, r.ids); }).catch(() => {});
+      form: payload }).then((r) => { if (local && r && (r.ok || r.offline)) borradorBorrar(res.code, local); if (r && r.ok && r.ids) Object.assign(ids, r.ids); }).catch(() => {});
   };
   const restoreDraft = async (r, force) => {
     if (!r || !Backend.getDraft) return null;
-    const d = await Backend.getDraft(r.code).catch(() => null);
+    let d = await Backend.getDraft(r.code).catch(() => null);
+    // force: lo abre el administrador, que no usa lo guardado en su teléfono
+    const local = force ? null : borradorLeer(r.code);
+    if (local && (!d || (d.status !== "enviado" && (!d.form || local.at > new Date(d.updatedAt).getTime())))) d = { ...(d || {}), form: local.form, step: local.step };
     if (!d) return null;
     if (d.startedAt) startedAtRef.current = d.startedAt;
     if (!d.form || d.status === "enviado") return d;
     const img = async (x) => {
-      if (!x || !x.fileId) return x;
+      if (!x) return x;
+      if (!x.fileId) return x.file ? { ...x, file: "" } : x;   // su foto no quedó guardada: se le pide otra vez
       const u = await Backend.getDocImage(x.fileId, r.code).catch(() => "");
       if (!u) return x;
       draftIds.current[sigOf(u)] = x.fileId;
@@ -217,7 +243,7 @@ function App() {
   const t = lang ? T[lang] : T.es;
 
   // purge expired documents once, on mount
-  useEffectA(() => { purgeExpiredDocuments(); }, []);
+  useEffectA(() => { purgeExpiredDocuments(); borradorLeer(""); }, []);
 
   // sesión restaurada: la reserva guardada se muestra al instante y se refresca
   // en segundo plano (sin spinner, sin bloquear al huésped).
@@ -506,6 +532,7 @@ function App() {
       ).catch(() => null).then((r) => {
         const abierta = () => resAbierta.current && normCode(resAbierta.current.code) === normCode(res.code);
         if (r && (r.ok || r.offline)) {
+          borradorBorrar(res.code);
           if (!completedRecordFor(res)) { const st = loadStore(); saveStore({ ...st, records: { ...(st.records || {}), [res.id]: enviado } }); }   // salió al enviarlo otra vez
           return abierta();
         }

@@ -1457,7 +1457,7 @@ const Backend = {
   async saveDraft(payload) {
     if (!this.isConnected()) return { ok: false, offline: true };
     for (let i = 0; i < 2; i++) {
-      try { const r = await this.call("saveDraft", payload); if (r && r.ok) return r; } catch (e) {}
+      try { const r = await this.call("saveDraft", payload); if (r && r.ok) return r; } catch (e) { if (e && e.message === "sin-reserva") return { ok: false }; }   // aún no está en la hoja: se queda en el teléfono
       await new Promise((r) => setTimeout(r, 1500));
     }
     return { ok: false };

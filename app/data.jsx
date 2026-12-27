@@ -143,6 +143,8 @@ const T = {
     seekNoneTitle: "No pudimos encontrarla",
     seekNoneBody: "Revisa que el código esté tal como aparece en tu confirmación — sin espacios y con todas sus letras. Si está correcto, notifícanos el problema aquí y el equipo lo revisa con tu código de referencia.",
     seekBackToCode: "Revisar mi código", seekClose: "Cerrar",
+    seekFullTitle: "Estamos recibiendo muchas búsquedas",
+    seekFullBody: "Tu reserva puede tardar unos 10 minutos en aparecer. Intenta otra vez o escríbenos por el chat de tu reserva.",
     seekSlowTitle: "La búsqueda tardó más de lo normal",
     seekSlowBody: "No alcanzamos a terminar. Suele funcionar al segundo intento — tu reserva no se pierde.",
     seekOfflineTitle: "No pudimos conectar",
@@ -180,7 +182,7 @@ const T = {
     segIncNote: "Huéspedes que no encontraron su reserva, o que fallaron 2 veces con la foto de su documento. La alerta se cierra sola si la reserva aparece o si el huésped termina su registro.",
     segIncEmpty: "Sin problemas pendientes.",
     segIncCode: "Código que ingresó el huésped",
-    segIncRecep: "El registro no salió a la recepción", segIncDoc: "Documento sin leer · reserva",
+    segIncReg: "Registro sin reserva en Hospitable", segIncRecep: "El registro no salió a la recepción", segIncDoc: "Documento sin leer · reserva",
     segIncMotivo: { invalid: "La foto no se pudo leer", notId: "La foto no parecía un documento", servicio: "El lector de documentos falló", tope: "Se llegó al tope de lecturas de esta hora", red: "Se cortó la conexión" },
     segIncLink: "Vincular a una reserva",
     segIncLinkHint: "Elige la reserva real. La alerta se archiva y el error queda registrado para análisis.",
@@ -511,6 +513,8 @@ const T = {
     seekNoneTitle: "We couldn't find it",
     seekNoneBody: "Check the code exactly as it appears in your confirmation — no spaces, every letter. If it's correct, report the problem here and the team will review it with your reference code.",
     seekBackToCode: "Check my code", seekClose: "Close",
+    seekFullTitle: "We're getting a lot of searches",
+    seekFullBody: "Your reservation may take about 10 minutes to show up. Try again or message us in your reservation chat.",
     seekSlowTitle: "The search took longer than usual",
     seekSlowBody: "We didn't finish in time. A second attempt usually works — your reservation isn't lost.",
     seekOfflineTitle: "We couldn't connect",
@@ -548,7 +552,7 @@ const T = {
     segIncNote: "Guests who couldn't find their reservation, or whose ID photo failed twice. The alert closes itself if the reservation shows up or the guest finishes registering.",
     segIncEmpty: "No pending problems.",
     segIncCode: "Code the guest entered",
-    segIncRecep: "The registration didn't reach reception", segIncDoc: "Document not read · reservation",
+    segIncReg: "Registration without a reservation in Hospitable", segIncRecep: "The registration didn't reach reception", segIncDoc: "Document not read · reservation",
     segIncMotivo: { invalid: "The photo couldn't be read", notId: "The photo didn't look like an ID", servicio: "The document reader failed", tope: "This hour's reading limit was reached", red: "The connection dropped" },
     segIncLink: "Link to a reservation",
     segIncLinkHint: "Pick the real reservation. The alert is archived and the error logged for analysis.",
@@ -1350,7 +1354,7 @@ const Backend = {
         const json = r.raw ? r.json : r;
         // not-found no es un error: el backend dice hasta dónde se puede escalar
         if (json.reservation) this.saveReservation(json.reservation);
-        return { reservation: json.reservation || null, canSync: json.canSync || "", fresh: true, timedOut: json.error === "tope" };   // «tope»: no se buscó, se ofrece intentar otra vez o avisar
+        return { reservation: json.reservation || null, canSync: json.canSync || "", fresh: true, tope: json.error === "tope" };   // «tope»: no se buscó, se ofrece intentar otra vez o avisar
       } catch (e) {
         // timeout / red caída → deja reintentar el MISMO nivel, pero informa
         // qué pasó para que el pop-up ofrezca también notificar al host.

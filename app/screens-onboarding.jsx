@@ -55,11 +55,11 @@ function LangScreen({ onPick }) {
    explicación y puede lanzar la búsqueda en vivo él mismo, con tiempo estimado.
    Dos niveles: rápida (hoy + 5 días, ~30 s) y ampliada (60 días, ~2 min). */
 function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
-  const { stage, running, elapsed = 0, eta = 30, tried, timedOut, offline, fails = 0 } = seek;
+  const { stage, running, elapsed = 0, eta = 30, tried, timedOut, offline, tope, fails = 0 } = seek;
   // Escalar a "notificar al host" nunca debe quedar bloqueado: se ofrece cuando
   // ya no hay más niveles de búsqueda, cuando algo falló (timeout / sin red) o
   // tras dos intentos sin éxito.
-  const canReport = !stage || timedOut || offline || fails >= 2;
+  const canReport = !stage || timedOut || offline || tope || fails >= 2;
   const [report, setReport] = useStateO(""); // "" | sending | sent | failed
   // «Enviado» solo si el servidor lo tomó: con local: true el aviso quedó en este teléfono y nadie del equipo lo ve.
   // Se intenta dos veces y, si no sale, se le dice al huésped por dónde escribirnos.
@@ -75,10 +75,10 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
   const pct = running ? Math.min(96, Math.round((elapsed / eta) * 100)) : 0;
   const left = Math.max(0, eta - elapsed);
   const heading = report === "sent" ? t.seekReportTitle : report === "failed" ? t.seekFailTitle
-    : running ? t.seekRunningTitle : offline ? t.seekOfflineTitle : timedOut ? t.seekSlowTitle
+    : running ? t.seekRunningTitle : offline ? t.seekOfflineTitle : tope ? t.seekFullTitle : timedOut ? t.seekSlowTitle
     : stage === "deep" ? t.seekWiderTitle : stage === "quick" ? t.seekTitle : t.seekNoneTitle;
   const bodyCopy = report === "sent" ? t.seekReportBody : report === "failed" ? t.seekFailBody
-    : running ? t.seekRunningBody : offline ? t.seekOfflineBody : timedOut ? t.seekSlowBody
+    : running ? t.seekRunningBody : offline ? t.seekOfflineBody : tope ? t.seekFullBody : timedOut ? t.seekSlowBody
     : stage === "deep" ? t.seekWiderBody : stage === "quick" ? t.seekBody : t.seekNoneBody;
   return (
     <div onClick={() => !running && onClose()} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(62,63,63,.34)",
@@ -136,11 +136,11 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
             {stage && (
               <>
                 <Btn full onClick={() => onRun(stage)}>
-                  <Icon name="refresh" size={16} color={C.alabaster} /> {timedOut ? t.seekRetryCta : stage === "deep" ? t.seekWiderCta : t.seekCta}
+                  <Icon name="refresh" size={16} color={C.alabaster} /> {timedOut || tope ? t.seekRetryCta : stage === "deep" ? t.seekWiderCta : t.seekCta}
                 </Btn>
-                <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.taupe, textAlign: "center", margin: 0, letterSpacing: "0.06em" }}>
+                {!tope && <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.taupe, textAlign: "center", margin: 0, letterSpacing: "0.06em" }}>
                   {t.seekEta} {stage === "deep" ? t.seekEtaWide : t.seekEtaQuick}
-                </p>
+                </p>}
               </>
             )}
             {canReport && (
@@ -200,8 +200,8 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
     }, 1000);
     const fallo = (extra) => { clearInterval(tick); setLoading(false); setAuto(null);
       setSeek({ running: false, tried: stage, fails: fails + 1, ...extra }); };
-    Backend.findReservation(code, stage).then(({ reservation: res, canSync, timedOut, offline }) => {
-      if (!res) { fallo({ stage: canSync || "", timedOut: timedOut, offline: offline }); return; }
+    Backend.findReservation(code, stage).then(({ reservation: res, canSync, timedOut, offline, tope }) => {
+      if (!res) { fallo({ stage: canSync || "", timedOut: timedOut, offline: offline, tope: tope }); return; }
       clearInterval(tick); setLoading(false);
       entrar(res);
     }).catch(() => fallo({ stage: stage, timedOut: true }));
@@ -211,12 +211,12 @@ function CodeScreen({ t, linkErr, onClearLinkErr, onResolved, onAdmin, onSwitchL
     // demo/local codes resolve instantly; otherwise ask the backend.
     const local = findReservation(code);
     if (local) { setTimeout(() => { setLoading(false); entrar(local); }, 500); return; }
-    Backend.findReservation(code, sync).then(({ reservation: res, canSync, timedOut, offline }) => {
+    Backend.findReservation(code, sync).then(({ reservation: res, canSync, timedOut, offline, tope }) => {
       if (res) { setLoading(false); entrar(res); return; }
       // no está en la caché: la reserva suele ser reciente → la búsqueda rápida corre sola
       if (!sync && canSync === "quick" && !timedOut && !offline) { runSeek("quick", true); return; }
       setLoading(false);
-      setSeek({ stage: canSync || "", running: false, timedOut: timedOut, offline: offline, fails: sync ? 1 : 0 });
+      setSeek({ stage: canSync || "", running: false, timedOut: timedOut, offline: offline, tope: tope, fails: sync ? 1 : 0 });
     }).catch(() => { setLoading(false); setSeek({ stage: sync || "quick", running: false, timedOut: true, fails: 1 }); });
   };
   return (

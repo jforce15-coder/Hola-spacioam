@@ -115,7 +115,10 @@ function DoneLightbox({ t, falla, onClose }) {
     const tm = falla ? 0 : setTimeout(() => { setShow(false); setTimeout(onClose, 380); }, 6000);   // si no salió, espera a que lo lea
     return () => { cancelAnimationFrame(a); clearTimeout(tm); };
   }, []);
-  const close = () => { if (falla && falla.enviando) return; setShow(false); setTimeout(onClose, 380); };
+  // al enviarlo otra vez, a los 30 s se puede cerrar; el envío sigue atrás y, si no sale, este aviso vuelve
+  const enviando = !!(falla && falla.enviando), [tarda, setTarda] = useStateA(false);
+  useEffectA(() => { setTarda(false); if (!enviando) return; const tm = setTimeout(() => setTarda(true), 30000); return () => clearTimeout(tm); }, [enviando]);
+  const close = () => { if (enviando && !tarda) return; setShow(false); setTimeout(onClose, 380); };
   return (
     <div onClick={close} role={falla ? "alertdialog" : undefined} aria-label={falla ? (falla.reserva ? t.regFallaTitle : t.regDudaTitle) : undefined} aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 420, display: "grid", placeItems: "center", padding: 22,
       background: "rgba(62,63,63,.55)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)",
@@ -138,7 +141,7 @@ function DoneLightbox({ t, falla, onClose }) {
         {falla && !falla.reserva && (
           <div style={{ marginTop: 22 }}><Btn full disabled={falla.enviando} onClick={falla.reenviar}>{falla.enviando ? <><Spinner /> {t.regReenviando}</> : t.regReenviar}</Btn></div>
         )}
-        {falla && !falla.reserva ? (falla.enviando ? null : <button onClick={close} className="sp-row" style={{ marginTop: 8, background: "transparent", border: "none", padding: "10px 16px", minHeight: 44,
+        {falla && !falla.reserva ? (enviando && !tarda ? null : <button onClick={close} className="sp-row" style={{ marginTop: 8, background: "transparent", border: "none", padding: "10px 16px", minHeight: 44,
           fontFamily: "var(--sans)", fontSize: 12, letterSpacing: "0.06em", color: "var(--fg-muted,#6F6867)", cursor: "pointer" }}>{t.seekClose}</button>) : <button onClick={close} className="sp-btn" style={{ marginTop: 22, background: "var(--fg,#3E3F3F)", color: "var(--bg,#FAFAFA)", border: "none",
           borderRadius: 999, padding: "13px 26px", minHeight: 44, fontFamily: "var(--sans)", fontSize: 11.5, letterSpacing: "0.14em", textTransform: "uppercase", cursor: "pointer", fontWeight: 500 }}>
           {falla ? t.seekClose : es ? "Ver mi espacio" : "See my space"}

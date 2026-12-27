@@ -547,6 +547,17 @@ function readDocument_(body) {
   return { ok: false, error: lastErr || 'anthropic-failed' };
 }
 
+/* Leer un documento es copiar, no pensar (26-dic-2026). Los modelos 5.5 piensan solos si no se les dice nada, y lo que
+   piensan gasta el mismo max_tokens que la respuesta: con 500, una foto podía volver vacía o cortada y el huésped veía
+   «no logramos leer el documento» con una foto nítida. Haiku y Sonnet 5.5 dejan apagarlo; Opus no, y ahí se pide el
+   esfuerzo más bajo. Un modelo que no está aquí va sin nada: los de antes no aceptan estos campos. */
+function iaSinPensar_(model) {
+  var m = String(model || '');
+  if (/^claude-haiku-5-5/.test(m)) return { thinking: { type: 'disabled' } };
+  if (/^claude-sonnet-5-5/.test(m)) return { thinking: { type: 'between_tools' } };
+  if (/^claude-(opus-5-[56]|sonnet-5-6)/.test(m)) return { output_config: { effort: 'low' } };
+  return {};
+}
 // Una llamada de visión a un modelo. Devuelve { ok, text } o { ok:false, error }.
 function anthropicVision_(key, model, prompt, mediaType, data) {
   var payload = {
@@ -560,6 +571,7 @@ function anthropicVision_(key, model, prompt, mediaType, data) {
       ]
     }]
   };
+  var extra = iaSinPensar_(model); Object.keys(extra).forEach(function (k) { payload[k] = extra[k]; });
   try {
     var res = uf_('https://api.anthropic.com/v1/messages', {
       method: 'post',
@@ -579,6 +591,10 @@ function anthropicVision_(key, model, prompt, mediaType, data) {
         if (json.content[i] && json.content[i].type === 'text') text += json.content[i].text;
       }
     }
+    // cortada, rechazada o vacía no es «la foto no se lee»: es un fallo nuestro, y se prueba el siguiente modelo
+    if (json.stop_reason === 'max_tokens') return { ok: false, error: 'respuesta-cortada' };
+    if (json.stop_reason === 'refusal') return { ok: false, error: 'respuesta-rechazada' };
+    if (!text.trim()) return { ok: false, error: 'respuesta-vacia' };
     return { ok: true, text: text };
   } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 }
@@ -730,7 +746,7 @@ function normalizeHospitable_(r, propMap) {
 
   var g = r.guests || {};
   var count = (g && typeof g === 'object')
-    ? (g.total || ((g.adults || 0) + (g.children || 0)) || 1)
+    ? (g.total || ((g.adult_count || g.adults || 0) + (g.child_count || g.children || 0)) || 1)
     : (g || r.number_of_guests || 1);
 
   var propName = prop.name || prop.public_name || prop.private_name || prop.nickname || prop.internal_name
@@ -3179,19 +3195,49 @@ function incidenciasSheet_() {
   return sh;
 }
 
+/* Por qué no se leyó el documento, en palabras para el equipo. El motivo llega de una página pública: al correo solo
+   entra uno de esta lista, nunca el texto que mande el teléfono. */
+var DOC_MOTIVOS_ = { invalid: 'La foto no se pudo leer', notId: 'La foto no parecía un documento', servicio: 'El lector de documentos falló',
+  tope: 'Se llegó al tope de lecturas de esta hora', red: 'Se cortó la conexión' };
+function esDocumento_(stage) { return String(stage || '') === 'documento'; }
+
 function reportProblem_(body) {
   var code = String(body.code || '').trim();
   if (!code) return { ok: false, error: 'no-code' };
+  var doc = esDocumento_(body.stage), reserva = null;
+  if (doc) {   // un huésped falló 2 veces con su documento: solo cuenta con una reserva que existe
+    reserva = findInReservasSheet_(code);
+    if (!reserva) return { ok: false, error: 'code-invalid' };
+    if (String(reserva.statusForm || '').toLowerCase() === 'completo') return { ok: true, listo: true };   // ya terminó: nada que avisar
+  }
   var sh = incidenciasSheet_();
   var headers = SCHEMA_['Incidencias'];
   var rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues() : [];
   // no dupliques: si ya hay una pendiente con el mismo código, solo confirma
   for (var i = 0; i < rows.length; i++) {
-    if (normCode_(rows[i][1]) === normCode_(code) && String(rows[i][4] || '') === 'pendiente') {
+    if (normCode_(rows[i][1]) === normCode_(code) && String(rows[i][4] || '') === 'pendiente' && esDocumento_(rows[i][2]) === doc) {
       return { ok: true, duplicate: true };
     }
   }
-  agregarFila_(sh, [nowISO_(), code, String(body.stage || ''), String(body.device || ''), 'pendiente', '', '', '', String(body.note || '')]);
+  agregarFila_(sh, [nowISO_(), code, String(body.stage || ''), String(body.device || ''), 'pendiente', '', '', '', String(body.note || '').slice(0, 200)]);
+
+  if (doc) {
+    try {
+      var motivo = DOC_MOTIVOS_[String(body.note || '').split(' · ')[0]] || DOC_MOTIVOS_.invalid;
+      var aviso = emailShell_({
+        eyebrow: 'Incidencia de huésped',
+        heading: 'Un huésped no logra subir su documento',
+        paras: ['Falló 2 veces al subir la foto de su documento. Puede seguir si escribe los datos con esa misma foto; si no avanza, escríbele. También está en Seguimiento → Problemas por resolver.'],
+        rows: [
+          ['Reserva', reserva.code], ['Propiedad', reserva.propertyName], ['Qué pasó', motivo],
+          ['Hora', Utilities.formatDate(new Date(), 'America/Guatemala', "d/MM/yyyy HH:mm")]
+        ],
+        footerNote: 'La alerta se cierra sola cuando el huésped termina su registro.'
+      });
+      sendMail_(adminEmails_(), 'Incidencia · documento sin leer · ' + reserva.code, aviso.text, aviso.html);
+    } catch (e) { console.warn('reportProblem_ documento: ' + e); }
+    return { ok: true };
+  }
 
   try {
     var shell = emailShell_({
@@ -3231,7 +3277,8 @@ function listIncidents_() {
     };
     if (status === 'pendiente') {
       var hit = findInReservasSheet_(code);
-      if (hit) {
+      // la del documento siempre tiene reserva: se cierra sola solo cuando el registro ya quedó completo
+      if (hit && (!esDocumento_(item.stage) || String(hit.statusForm || '').toLowerCase() === 'completo')) {
         item.status = 'auto'; item.resolvedAt = new Date().getTime();
         item.reservation = { propertyName: hit.propertyName, apartment: hit.apartment, checkin: hit.checkin };
         writes.push({ row: i + 2, status: 'auto' });

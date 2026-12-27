@@ -199,7 +199,7 @@ function App() {
     const base = emptyForm(r), f = d.form;
     const docs = await Promise.all((f.docs || []).map(img));
     const bdoc = await img(f.booker && f.booker.doc);
-    const merged = { ...base, ...f, docs,
+    const merged = { ...base, ...f, docs, countElegido: countElegidoDe(f, r),
       booker: { ...base.booker, ...(f.booker || {}), doc: bdoc || {} },
       contact: { ...base.contact, ...(f.contact || {}) } };
     setForm((cur) => (!force && touched(cur) ? cur : merged));
@@ -469,11 +469,12 @@ function App() {
     const completedBy = adminPreview ? (adminEmail || "admin") : "";
     // documents auto-delete 3 months after checkout
     const purgeAt = new Date(res.checkout + "T12:00:00").getTime() + ADMIN_SETTINGS.docRetentionMonths * MONTH_MS;
-    const guests = (form.docs || []).slice(0, form.count).map((d, i) => ({
+    const cuantos = cuentaHuespedes(form, res);
+    const guests = (form.docs || []).slice(0, cuantos).map((d, i) => ({
       name: d.name || "", id: d.id || "", docImage: d.dataUrl || null, manual: !!d.manual, main: i === 0,
     }));
     records[res.id] = {
-      completedAt, startedAt, completedBy, count: form.count, code: res.code, resId: res.id,
+      completedAt, startedAt, completedBy, count: cuantos, code: res.code, resId: res.id,
       firstName: (form.docs?.[0]?.name || "").split(" ")[0] || "",
       booker: { type: form.booker?.type,
         doc: form.booker?.type === "third" ? { name: form.booker?.doc?.name || "", id: form.booker?.doc?.id || "", docImage: form.booker?.doc?.dataUrl || null } : null,
@@ -491,7 +492,7 @@ function App() {
     try {
       Backend.submitForm(
         { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout, maxCapacity: res.maxCapacity },
-        { booker: records[res.id].booker, guests, contact: form.contact, count: form.count, acceptedRulesAt: completedAt, startedAt, completedBy }
+        { booker: records[res.id].booker, guests, contact: form.contact, count: cuantos, acceptedRulesAt: completedAt, startedAt, completedBy }
       ).catch(() => {});
     } catch (e) { /* offline / no endpoint */ }
     // 3) el huésped entra directo a Mi espacio; el aviso es un lightbox que se

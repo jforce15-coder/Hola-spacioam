@@ -1,0 +1,106 @@
+/* Ningún huésped se queda trabado porque no se leyó la foto de su documento (26-dic-2026). Con dobles, sin red:
+   1. servidor: el modelo no gasta en pensar el espacio de la respuesta; una respuesta cortada, rechazada o vacía pasa al
+      siguiente modelo y, si ninguno responde, es un error nuestro y no una lectura;
+   2. teléfono: «el lector falló», «hay tope» y «se cortó la conexión» no se confunden con «la foto no se lee», y con el
+      lector caído no se gasta otra lectura;
+   3. salida: desde el primer fallo, el botón principal es seguir con esa foto y escribir los datos, en los dos idiomas;
+   4. equipo: al segundo fallo se anota una incidencia (una sola por reserva) y se cierra al terminar el registro;
+   5. huéspedes: el número sale de la reserva hasta que el huésped toca otro.
+   node .github/documento-huesped.js apps-script */
+process.env.SOLO_CARGAR = '1';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const DIR = process.argv[2] || path.join(__dirname, '..', 'apps-script'), APP = path.join(DIR, '..', 'app');
+let fallo = 0; const ok = (c, m) => { if (c) console.log('✓ ' + m); else { console.log('::error::' + m); fallo = 1; } };
+const { ctx, reset, ver } = require('./hoja-segura.js');
+const lee = (f) => fs.readFileSync(path.join(APP, f), 'utf8');
+const sacar = (src, n) => { const m = new RegExp('\\n(async )?function ' + n + '\\([\\s\\S]*?\\n\\}').exec(src); if (!m) throw new Error('no encontré ' + n); return m[0]; };
+const FOTO = 'data:image/jpeg;base64,AAAA', BUENA = '{"is_document":true,"full_name":"Ana Inventada","id_number":"1","rotation":0,"legible":true}';
+
+/* ── 1 · servidor ── */
+let pedidos = [], modelo;
+ctx.registrarUsoIA_ = () => {};
+ctx.CFG_ = () => ({ SHEET_ID: 'x', DRIVE_FOLDER: 'y', ANTHROPIC_API_KEY: 'x' });
+ctx.uf_ = (u, o) => { const p = JSON.parse(o.payload); pedidos.push(p); const r = modelo(p); return { getResponseCode: () => r.code || 200, getContentText: () => JSON.stringify(r) }; };
+const texto = (t, stop) => ({ content: [{ type: 'text', text: t }], stop_reason: stop || 'end_turn' });
+const lectura = (nivel) => { pedidos = []; return ctx.readDocument_({ media_type: 'image/jpeg', data: 'AAAA', prompt: 'p', nivel: nivel || '' }); };
+// el doble se porta como la API: si nadie apaga el pensamiento, se come los 500 y la respuesta llega sin texto
+const piensa = (p) => ((p.thinking && /^(disabled|between_tools)$/.test(p.thinking.type)) || (p.output_config && p.output_config.effort === 'low')
+  ? texto(BUENA) : { content: [{ type: 'thinking', thinking: '' }], stop_reason: 'max_tokens' });
+modelo = piensa;
+let r = lectura(); ok(r.ok && /Ana/.test(r.text) && pedidos.length === 1, 'una foto nítida se lee a la primera: el modelo no gasta la respuesta en pensar');
+r = lectura('avanzado'); ok(r.ok && /Ana/.test(r.text) && pedidos.length === 1, '«Intentar de nuevo» también se lee a la primera');
+ok(pedidos[0].max_tokens === 500, 'el tope por lectura sigue en 500');
+ok(JSON.stringify([ctx.iaSinPensar_('claude-haiku-5-5'), ctx.iaSinPensar_('claude-sonnet-5-5'), ctx.iaSinPensar_('claude-haiku-4-5')])
+  === '[{"thinking":{"type":"disabled"}},{"thinking":{"type":"between_tools"}},{}]', 'cada modelo recibe solo el campo que acepta');
+[['cortada', texto('{"is_document":true,"full_name":"An', 'max_tokens')], ['rechazada', { content: [], stop_reason: 'refusal' }], ['vacia', texto('')]].forEach(([n, malo]) => {
+  modelo = (p) => (pedidos.length === 1 ? malo : texto(BUENA));
+  r = lectura(); ok(r.ok && pedidos.length === 2, 'respuesta ' + n + ': la lee el siguiente modelo');
+  modelo = () => malo;
+  r = lectura(); ok(!r.ok && r.error === 'respuesta-' + n, 'respuesta ' + n + ' en todos: es un error, no una lectura');
+});
+const normal = (g) => ctx.normalizeHospitable_({ code: 'HMX1', guests: g }, {}).reservedGuests;
+ok(normal({ total: 1, adult_count: 1, pet_count: 1 }) === 1 && normal({ adult_count: 2, child_count: 1 }) === 3 && normal({}) === 1, 'el número de huéspedes sale del total, o de adultos y niños; las mascotas no cuentan');
+
+/* ── 2 · teléfono ── */
+const P = lee('primitives.jsx');
+let llamadas, responde, avisos, admin = '';
+const tel = { console, JSON, String, Math, RegExp, Error, Promise, window: { Backend: { reservaActual: 'HMX1', isConnected: () => true,
+  call: async (a, b) => { llamadas.push(b); const x = responde(llamadas.length); if (x instanceof Error) throw x; return { ok: true, text: x }; },
+  reportProblem: async (x) => { avisos.push(x); return { ok: true }; } } },
+  localStorage: { getItem: () => admin }, downscaleForAI: async (d) => d, rotateDataUrl: async (d) => d, enhanceForAI: async (d) => d, loadImg: async () => ({ width: 10, height: 5 }) };
+vm.createContext(tel);
+vm.runInContext(['motivoLectura', 'readDocumentAI', 'readDocumentRobust', 'docSalida', 'avisarDocTrabado'].map((n) => sacar(P, n)).join('\n') + '\n' + /\nconst DOC_FALLOS_AVISO = [^\n]*/.exec(P)[0], tel);
+const lee1 = async (f) => { llamadas = []; responde = f; return tel.readDocumentRobust(FOTO); };
+
+/* ── 3 · textos de verdad ── */
+const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docInvalid', 'docInvalid2', 'docNotId', 'docServicio', 'docTope', 'docRed', 'docFallbackManual'].forEach((c) => {
+  t[c] = JSON.parse([...D.matchAll(new RegExp('\\n    ' + c + ': ("(?:[^"\\\\]|\\\\.)*")', 'g'))][k][1]); }); return t; });
+
+(async () => {
+  for (const [msg, motivo] of [['rate-limit', 'tope'], ['timeout', 'red'], ['network-error', 'red'], ['anthropic HTTP 529: overloaded', 'servicio'], ['anthropic-failed', 'servicio'], ['code-invalid', 'servicio'], ['no-anthropic-key', 'servicio']]) {
+    const x = await lee1(() => new Error(msg));
+    ok(!x.ok && x.reason === motivo && llamadas.length === 1, msg + ' → «' + motivo + '», con una sola llamada');
+  }
+  let x = await lee1(() => 'no puedo ayudarte'); ok(x.reason === 'servicio', 'una respuesta sin datos es un fallo del lector, no de la foto');
+  x = await lee1(() => '{"is_document":true,"full_name":""}'); ok(x.reason === 'invalid' && llamadas.length === 2, 'una foto que de verdad no se lee sigue siendo «no se lee», con su segundo intento');
+  x = await lee1(() => '{"is_document":false}'); ok(x.reason === 'notId' && llamadas.length === 1, 'una foto que no es un documento lo dice');
+  x = await lee1(() => BUENA); ok(x.ok && x.name === 'Ana Inventada', 'una lectura buena llena los datos');
+
+  T.forEach((t, k) => {
+    const L = k ? 'inglés' : 'español', s = (e, rel) => tel.docSalida({ error: e, relectura: !!rel }, t);
+    ok(['invalid', 'servicio', 'tope', 'red'].every((e) => s(e).principal === 'manual' && s(e, true).principal === 'manual'), L + ': desde el primer fallo lo principal es escribir los datos con esa foto');
+    ok(new Set(['invalid', 'notId', 'servicio', 'tope', 'red'].map((e) => s(e).texto)).size === 5, L + ': cada caso tiene su texto');
+    ok(['servicio', 'tope'].every((e) => s(e).texto.includes(k ? 'not your photo' : 'no es tu foto')), L + ': si falló el lector, no se culpa a la foto');
+    ok(s('notId').principal === 'foto' && !s('tope').releer && s('invalid').releer && !s('invalid', true).releer && s('red', true).releer, L + ': «Intentar de nuevo» sale solo donde sirve');
+  });
+
+  /* ── 4 · equipo ── */
+  avisos = []; const malo = { reason: 'servicio', detalle: 'timeout' };
+  ok(!(await tel.avisarDocTrabado({}, 1, malo)) && !avisos.length, 'un fallo no avisa');
+  ok((await tel.avisarDocTrabado({}, 2, malo)) && avisos.length === 1 && avisos[0].stage === 'documento', 'el segundo fallo avisa al equipo');
+  await tel.avisarDocTrabado({ avisado: true }, 3, malo); admin = 'a@prueba.test'; await tel.avisarDocTrabado({}, 2, malo); admin = '';
+  ok(avisos.length === 1, 'no repite, y no avisa si lo está llenando el equipo');
+  tel.window.Backend.reportProblem = async () => ({ ok: true, local: true });
+  ok(!(await tel.avisarDocTrabado({}, 2, malo)), 'si el aviso no salió por la red, queda para el siguiente fallo');
+
+  reset(); let correos = []; ctx.sendMail_ = (a, asunto, cuerpo, html) => { correos.push(asunto + cuerpo + html); return true; }; ctx.adminEmails_ = () => 'equipo@prueba.test';
+  const inc = (o) => ctx.reportProblem_(Object.assign({ code: 'HMX1', stage: 'documento', note: 'tope · rate-limit' }, o));
+  ok(inc().ok && ver().Incidencias.filas.length === 2 && correos.length === 1 && /tope de lecturas/.test(correos[0]), 'queda en Seguimiento y sale el correo de siempre al equipo');
+  ok(inc().duplicate && correos.length === 1, 'la misma reserva no avisa dos veces');
+  ok(!inc({ code: 'NOEXISTE' }).ok && correos.length === 1, 'un código que no existe no manda nada');
+  ok(ctx.listIncidents_().pending.length === 1, 'la incidencia sigue pendiente aunque la reserva exista');
+  ver().Reservas.filas[1][10] = 'completo';
+  ok(ctx.listIncidents_().pending.length === 0, 'se cierra sola cuando el huésped termina su registro');
+  inc(); ok(correos.length === 1, 'con el registro ya completo no avisa');
+  ver().Reservas.filas[1][10] = ''; correos = []; inc({ note: '<b>texto de afuera</b>' });
+  ok(correos.length === 1 && !/texto de afuera/.test(correos[0]), 'al correo no entra el texto que manda el teléfono');
+
+  /* ── 5 · cuántos huéspedes ── */
+  const O = lee('screens-onboarding.jsx'); vm.runInContext(sacar(O, 'cuentaHuespedes') + sacar(O, 'countElegidoDe'), tel);
+  const c = tel.cuentaHuespedes, e = tel.countElegidoDe;
+  ok(c({ count: 2 }, { reservedGuests: 1 }) === 1, 'la reserva cambió de 2 a 1: se pide un solo documento');
+  ok(c({ count: 2, countElegido: true }, { reservedGuests: 1 }) === 2, 'si el huésped eligió 2, se respeta');
+  ok(c({ count: 1 }, { reservedGuests: 3 }) === 3 && c({}, {}) === 1, 'sin elegir, manda la reserva');
+  ok(!e({ count: 2, docs: [{ name: 'Ana' }, {}] }, { reservedGuests: 1 }) && e({ count: 2, docs: [{ name: 'Ana' }, { name: 'Luis' }] }, { reservedGuests: 1 }), 'un borrador de antes conserva el número solo si ya llenó a todos');
+  process.exit(fallo);
+})().catch((err) => { console.log('::error::' + err.stack); process.exit(1); });

@@ -3287,16 +3287,16 @@ function IncidentsBlock({ t, roster, sectionTitle, sectionNote, onCount }) {
               <div key={inc.id} style={{ background: C.white, border: "1px solid rgba(233,130,106,.38)", borderRadius: 16, padding: "15px 17px", boxShadow: "0 4px 16px rgba(62,63,63,.05)" }}>
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontFamily: C.sans, fontSize: 9.5, letterSpacing: "0.22em", textTransform: "uppercase", color: C.taupe, fontWeight: 500 }}>{t.segIncCode}</div>
+                    <div style={{ fontFamily: C.sans, fontSize: 9.5, letterSpacing: "0.22em", textTransform: "uppercase", color: C.taupe, fontWeight: 500 }}>{inc.stage === "documento" ? t.segIncDoc : t.segIncCode}</div>
                     <div style={{ fontFamily: C.sans, fontSize: 16, letterSpacing: "0.14em", color: C.negro, fontWeight: 500, marginTop: 3 }}>{inc.code}</div>
-                    <div style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, letterSpacing: "0.04em", marginTop: 4 }}>{fmt(inc.at)}</div>
+                    <div style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, letterSpacing: "0.04em", marginTop: 4 }}>{fmt(inc.at)}{inc.stage === "documento" ? " · " + (t.segIncMotivo[String(inc.note || "").split(" · ")[0]] || t.segIncMotivo.invalid) : ""}</div>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button onClick={() => setOpenId(openId === inc.id ? "" : inc.id)} className="sp-btn"
+                    {inc.stage !== "documento" && <button onClick={() => setOpenId(openId === inc.id ? "" : inc.id)} className="sp-btn"
                       style={{ background: C.negro, color: C.alabaster, border: "none", borderRadius: 999, padding: "8px 15px",
                         fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.05em", cursor: "pointer", fontWeight: 500 }}>
                       {t.segIncLink}
-                    </button>
+                    </button>}
                     <button onClick={() => Backend.resolveIncident({ id: inc.id, action: "dismiss" }).then(reload).catch(reload)} className="sp-btn"
                       style={{ background: "transparent", color: C.tierra, border: `1px solid ${C.grisCalido}`, borderRadius: 999, padding: "8px 15px",
                         fontFamily: C.sans, fontSize: 10.5, letterSpacing: "0.05em", cursor: "pointer" }}>

@@ -182,6 +182,7 @@ function App() {
   const [siblings, setSiblings] = useStateA(boot.res ? [boot.res] : []);
   const [form, setForm] = useStateA(emptyForm(boot.res));
   const [tile, setTile] = useStateA(null);
+  const [revisar, setRevisar] = useStateA(false);   // finish lo devolvió a un paso: se abre diciendo qué falta
   const [adminPreview, setAdminPreview] = useStateA(false);
   const resAbierta = useRefA(null); resAbierta.current = res;   // la reserva que está en pantalla cuando responde el servidor
   const [doneToast, setDoneToast] = useStateA(false);
@@ -230,7 +231,7 @@ function App() {
       if (!x) return x;
       if (!x.fileId) return x.file ? { ...x, file: "" } : x;   // su foto no quedó guardada: se le pide otra vez
       const u = await Backend.getDocImage(x.fileId, r.code).catch(() => "");
-      if (!u) return x;
+      if (!u) return { ...x, file: "" };   // no se pudo traer: se le pide otra vez, para que el registro no salga sin ella
       ids[sigOf(u)] = x.fileId;
       return { ...x, dataUrl: u };
     };
@@ -506,6 +507,9 @@ function App() {
   };
 
   const finish = () => {
+    // la misma regla de cada paso: si falta un documento, no sale; se vuelve a ese paso, que dice qué falta
+    const falta = pasoQueFalta(form, res);
+    if (falta) { setRevisar(true); setStage(falta); return; }
     const store = loadStore();
     const records = { ...(store.records || {}) };
     const emails = [form.contact?.email, form.booker?.type === "third" ? form.booker?.email : null].filter(Boolean);
@@ -629,8 +633,8 @@ function App() {
     case "lang":     view = <LangScreen onPick={pickLang} />; break;
     case "code":     view = <CodeScreen t={t} linkErr={linkErr} onClearLinkErr={() => setLinkErr("")} onResolved={onResolved} onAdmin={goAdmin} onSwitchLang={switchLang} />; break;
     case "overview": view = <OverviewScreen t={t} res={res} onStart={() => { if (!startedAtRef.current) startedAtRef.current = new Date().toISOString(); if (!adminPreview) { try { Backend.formStarted && Backend.formStarted(res.code, true); } catch (e) {} } setStage("booker"); }} onExit={exitToCode} onSwitchLang={switchLang} />; break;
-    case "booker":   view = <BookerScreen t={t} res={res} form={form} setForm={setForm} onBack={() => setStage("overview")} onNext={() => { pushDraft("docs"); setStage("docs"); }} onSwitchLang={switchLang} />; break;
-    case "docs":     view = <DocsScreen t={t} res={res} form={form} setForm={setForm} onBack={() => setStage("booker")} onNext={() => { pushDraft("contact"); setStage("contact"); }} onSwitchLang={switchLang} />; break;
+    case "booker":   view = <BookerScreen t={t} res={res} form={form} setForm={setForm} revisar={revisar} onBack={() => setStage("overview")} onNext={() => { setRevisar(false); pushDraft("docs"); setStage("docs"); }} onSwitchLang={switchLang} />; break;
+    case "docs":     view = <DocsScreen t={t} res={res} form={form} setForm={setForm} revisar={revisar} onBack={() => setStage("booker")} onNext={() => { setRevisar(false); pushDraft("contact"); setStage("contact"); }} onSwitchLang={switchLang} />; break;
     case "contact":  view = <ContactScreen t={t} res={res} form={form} setForm={setForm} onBack={() => setStage("docs")} onNext={() => { pushDraft("rules"); setStage("rules"); }} onSwitchLang={switchLang} />; break;
     case "rules":    view = <RulesScreen t={t} onBack={() => setStage("contact")} onAccept={finish} onSwitchLang={switchLang} />; break;
     case "done":     view = <DoneScreen t={t} onEnter={onDoneEnter} />; break;

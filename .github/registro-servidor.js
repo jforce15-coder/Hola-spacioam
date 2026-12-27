@@ -197,5 +197,27 @@ prueba('pasados 50 registros sin comprobar en el día, un aviso; no frena ningun
   caso('un guardado viejo no borra la copia nueva', () => { const at = guarda(); cx.borradorBorrar('HMB1', at - 1); const queda = !!cx.borradorLeer('HMB1'); cx.borradorBorrar('HMB1', at); return queda && !cx.borradorLeer('HMB1'); });
   const O = fs.readFileSync(path.join(APP, 'screens-onboarding.jsx'), 'utf8'), dl = /const docListo = ([^\n]*);\n/.exec(O); const listo = dl && vm.runInNewContext(dl[1]), doc = { file: 'a.jpg', name: 'Persona Inventada' };
   ok(!!dl && listo(doc) && !listo({ ...doc, pideId: true }) && !listo({ ...doc, pideId: true, id: ' ' }) && listo({ ...doc, pideId: true, id: '1' }) && !listo({ ...doc, file: '' }), 'sin el número que falta, o sin la foto, no se puede seguir');
+
+  /* 9 · retomar: restoreDraft de verdad, con dobles */
+  const rs = /\n  const restoreDraft = async [\s\S]*?\n  \};/.exec(A)[0], PIX = 'data:image/png;base64,FOTO';
+  const retoma = ({ form, foto, alCargar, local }) => { let f = { docs: [], booker: {} }; const c = vm.createContext({ Promise, Date, Object, draftIds: { current: {} }, draftFor: { current: 'RES-A' }, startedAtRef: { current: '' }, emptyForm: () => ({ docs: [], booker: { doc: {} }, contact: {} }), countElegidoDe: () => false,
+      sigOf: (u) => u, touched: (x) => !!x.docs.length, borradorLeer: () => local || null, setForm: (g) => { f = g(f); } });
+    c.Backend = { getDraft: async () => { if (alCargar === 'borrador') c.draftFor.current = 'RES-B'; return { form, startedAt: '2099-01-01', updatedAt: '2099-01-01', status: '' }; }, getDocImage: async () => { if (alCargar === 'foto') c.draftFor.current = 'RES-B'; if (foto === 'error') throw new Error('red'); return foto; } };
+    return vm.runInContext(rs + '\nrestoreDraft', c)({ code: 'RES-A' }, false).then((d) => ({ f, d, inicio: c.startedAtRef.current })); };
+  const conFoto = { docs: [{ name: 'Persona Inventada', id: '1', file: 'a.jpg', fileId: 'F1' }], booker: { type: 'third', doc: { name: 'Otra Inventada', file: 'b.jpg', fileId: 'F2' } } };
+  const bien = await retoma({ form: conFoto, foto: PIX }); ok(bien.f.docs[0].dataUrl === PIX && bien.f.docs[0].file === 'a.jpg' && listo(bien.f.docs[0]), 'al retomar, la foto guardada vuelve y no se pide otra vez');
+  for (const cuando of ['borrador', 'foto']) { const x = await retoma({ form: conFoto, foto: PIX, alCargar: cuando }); ok(!x.f.docs.length && x.d === null && (cuando === 'foto' || !x.inicio), 'si se abre otra reserva mientras carga (' + cuando + '), lo de la primera no entra'); }
+  for (const foto of ['', 'error']) { const x = await retoma({ form: conFoto, foto }); const d = x.f.docs[0], e = x.f.booker.doc; ok(d.name === 'Persona Inventada' && !d.file && !e.file && !listo(d) && !listo(e), 'una foto que no se descarga (' + (foto || 'vacía') + ') se pide otra vez, y el nombre queda'); }
+  const sf = await retoma({ form: { docs: [{ name: 'Persona Inventada', file: 'a.jpg' }], booker: {} }, foto: PIX }); ok(sf.f.docs[0].file === '' && sf.f.docs[0].name === 'Persona Inventada', 'una foto que nunca se guardó también se pide');
+  const regla = /const docListo[\s\S]*?\n(?=const faltaEncargado)/.exec(O), cuentan = /function cupoDe\([\s\S]*?\n(?=\/\* Un borrador de antes)/.exec(O);
+  const falta = regla && vm.runInNewContext(cuentan[0] + regla[0] + '\npasoQueFalta', {}), G = (o) => ({ name: 'Persona Inventada', file: 'a.jpg', ...o }), R2 = { reservedGuests: 2, maxCapacity: 4 }, R12 = { reservedGuests: 3, maxCapacity: 12 }, yo = { type: 'self' };
+  ok(!!falta && falta({ booker: yo, docs: [G(), G()] }, R2) === '' && falta({ booker: yo, docs: [G(), G({ file: '' })] }, R2) === 'docs' && falta({ booker: yo, docs: [G()] }, R2) === 'docs' && falta({ booker: yo, docs: [G(), G({ pideId: true })] }, R2) === 'docs', 'antes de enviar se revisa cada documento y, si falta uno, se vuelve a ese paso');
+  ok(!!falta && falta({ booker: yo, docs: [G(), { name: 'Uno' }, { name: 'Dos' }] }, R12) === '' && falta({ booker: yo, docs: [G(), { name: 'Uno' }, {}] }, R12) === 'docs' && falta({ booker: yo, drivers: 2, docs: [G(), { name: 'Uno' }, { name: 'Dos' }] }, R12) === 'docs', 'en un grupo grande los acompañantes van sin foto, con su nombre');
+  ok(!!falta && falta({ booker: { type: 'third', doc: G({ file: '' }), phone: { number: '1' }, email: 'a@ejemplo.com' }, docs: [G(), G()] }, R2) === 'booker' && falta({ booker: { type: 'third', doc: G(), phone: { number: '1' }, email: 'a@ejemplo.com' }, docs: [G(), G()] }, R2) === '', 'el documento de quien reservó también se revisa');
+  const fin = /\n  const finish = \(\) => \{[\s\S]*?\n  \};/.exec(A)[0]; const va = {}; let toco = 0;
+  try { vm.runInNewContext('(() => {' + fin + '\nfinish(); })()', { form: {}, res: {}, pasoQueFalta: () => 'docs', setRevisar: () => {}, setStage: (s) => { va.paso = s; }, loadStore: () => { toco++; return {}; } }); } catch (e) {}
+  ok(va.paso === 'docs' && toco === 0, 'y en ese caso no se guarda ni se envía nada');
+  const P = fs.readFileSync(path.join(APP, 'primitives.jsx'), 'utf8'), pone = /reader\.onload = async[\s\S]*?update\((\{[\s\S]*?\})\);/.exec(P), puesto = { fileId: 'F1', ...vm.runInNewContext('(' + pone[1] + ')', { file: { name: 'n.jpg' }, reader: { result: PIX } }) };
+  ok(puesto.fileId === '' && puesto.file === 'n.jpg', 'al cambiar una foto retomada, deja de apuntar a la anterior');
   process.exit(fallo);
 })();

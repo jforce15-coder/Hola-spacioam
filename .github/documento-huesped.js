@@ -175,7 +175,8 @@ const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docI
   vm.runInContext(sacar(cod, 'buildRegistrationPdf_').replace('buildRegistrationPdf_', 'pdfDeVerdad_'), ctx);
   Object.assign(ctx.Utilities, { newBlob: (h) => { hechos = h; return { getAs: () => ({ setName: () => ({}) }) }; } });
   ctx.buildRegistrationPdf_ = ctx.pdfDeVerdad_; ctx.notifyStation_ = (m, g) => { meta7 = m; lista7 = g; return { ok: true }; };
-  reset(); ctx.submitForm_({ reservation: { code: 'HMX1', propertyName: 'Casa Inventada', checkin: '2020-01-01', checkout: '2020-01-04', maxCapacity: 6, cupo: 7 }, form: { booker: { type: 'self' }, guests: siete, contact: {}, count: 7 } });
+  reset(); ver().Reservas.filas[1] = ['HMX1', 'Casa Inventada', '', '2020-01-01', '2020-01-04', '', '', 7, 6, '', '', '', '', '', '', 'accepted'];
+  ctx.submitForm_({ reservation: { code: 'HMX1', propertyName: 'Casa Inventada', checkin: '2020-01-01', checkout: '2020-01-04', maxCapacity: 50, cupo: 50 }, form: { booker: { type: 'self' }, guests: siete, contact: {}, count: 7 } });
   const carta = lista7 && ctx.stationMailContent_(meta7, lista7), guardado7 = ctx.getRegistrationScan_('HMX1').record;
   ok(carta && /Huéspedes registrados: 7/.test(carta.text) && /Personas autorizadas: 7/.test(carta.text) && !/Capacidad/.test(carta.text + hechos) && /Personas autorizadas/.test(hechos) && siete.every((g) => hechos.includes(g.name)), 'el correo a la recepción dice 7 personas autorizadas y su PDF los nombra a todos');
   ok(/Capacidad: hasta 6/.test(ctx.stationMailContent_({ maxCapacity: 6, cupo: 6 }, siete.slice(0, 2)).text), 'con el cupo de siempre sigue diciendo la capacidad');

@@ -19,6 +19,7 @@ on:
       - ".github/facturas-fel.js"
       - ".github/hoja-segura.js"
       - ".github/documento-huesped.js"
+      - ".github/registro-servidor.js"
       - "app/**"
       - "build/**"
       - "index.html"
@@ -70,6 +71,9 @@ jobs:
       - name: Ningún huésped trabado por la foto de su documento (dobles, sin internet)
         # 26-dic-2026: un huésped pasó casi una hora con una foto nítida; todo fallo del lector decía «no se lee».
         run: node .github/documento-huesped.js apps-script
+
+      - name: El registro toma los datos de la reserva del servidor, y ningún huésped lo pierde (dobles, sin internet)
+        run: node .github/registro-servidor.js apps-script
 
       - name: JSON y .clasp.json
         run: |

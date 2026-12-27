@@ -107,12 +107,12 @@ function bootState() {
 /* ---------- AVISO DE REGISTRO COMPLETO (lightbox que se cierra solo) ----------
    Reemplaza la pantalla intermedia: el huésped ya está en Mi espacio y este
    aviso se retira a los 6 s o cuando él lo cierre. */
-function DoneLightbox({ t, onClose }) {
+function DoneLightbox({ t, falla, onClose }) {
   const [show, setShow] = useStateA(false);
   const es = t.code === "es";
   useEffectA(() => {
     const a = requestAnimationFrame(() => setShow(true));
-    const tm = setTimeout(() => { setShow(false); setTimeout(onClose, 380); }, 6000);
+    const tm = falla ? 0 : setTimeout(() => { setShow(false); setTimeout(onClose, 380); }, 6000);   // si no salió, espera a que lo lea
     return () => { cancelAnimationFrame(a); clearTimeout(tm); };
   }, []);
   const close = () => { setShow(false); setTimeout(onClose, 380); };
@@ -125,19 +125,19 @@ function DoneLightbox({ t, onClose }) {
         transform: show ? "none" : "translateY(12px)", transition: "transform .36s var(--ease)" }}>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
           <span style={{ width: 54, height: 54, borderRadius: 999, background: "var(--accent-tint,rgba(233,130,106,.12))", display: "grid", placeItems: "center" }}>
-            <Icon name="check" size={26} color="var(--accent,#E9826A)" />
+            <Icon name={falla ? "mail" : "check"} size={26} color="var(--accent,#E9826A)" />
           </span>
         </div>
         <div style={{ fontFamily: "var(--serif)", fontSize: 26, color: "var(--fg,#3E3F3F)", lineHeight: 1.12, letterSpacing: "-0.01em" }}>
-          {t.doneTitle || (es ? "Tu registro quedó listo" : "Your registration is complete")}
+          {falla ? t.regFallaTitle : t.doneTitle || (es ? "Tu registro quedó listo" : "Your registration is complete")}
         </div>
         <p style={{ fontFamily: "var(--sans)", fontSize: 13, color: "var(--fg-muted,#6F6867)", lineHeight: 1.7, letterSpacing: "0.02em", margin: "10px 0 0" }}>
-          {es ? "Ya tienes todo en Mi espacio: llegada, Wi\u2011Fi, parqueo y la guía de la casa."
+          {falla ? t.regFallaBody : es ? "Ya tienes todo en Mi espacio: llegada, Wi\u2011Fi, parqueo y la guía de la casa."
               : "Everything is in Mi espacio now: arrival, Wi\u2011Fi, parking and the house guide."}
         </p>
         <button onClick={close} className="sp-btn" style={{ marginTop: 22, background: "var(--fg,#3E3F3F)", color: "var(--bg,#FAFAFA)", border: "none",
           borderRadius: 999, padding: "13px 26px", minHeight: 44, fontFamily: "var(--sans)", fontSize: 11.5, letterSpacing: "0.14em", textTransform: "uppercase", cursor: "pointer", fontWeight: 500 }}>
-          {es ? "Ver mi espacio" : "See my space"}
+          {falla ? t.seekClose : es ? "Ver mi espacio" : "See my space"}
         </button>
       </div>
     </div>
@@ -154,6 +154,7 @@ function App() {
   const [tile, setTile] = useStateA(null);
   const [adminPreview, setAdminPreview] = useStateA(false);
   const [doneToast, setDoneToast] = useStateA(false);
+  const [regFalla, setRegFalla] = useStateA(false);
   const [acctOpen, setAcctOpen] = useStateA(false);
   const [acctNudge, setAcctNudge] = useStateA(false);
   const [inviteEmail, setInviteEmail] = useStateA("");
@@ -493,7 +494,11 @@ function App() {
       Backend.submitForm(
         { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout, maxCapacity: res.maxCapacity, cupo: res.cupo },
         { booker: records[res.id].booker, guests, contact: form.contact, count: cuantos, acceptedRulesAt: completedAt, startedAt, completedBy }
-      ).catch(() => {});
+      ).then((r) => {
+        if (!r || !/^(code-invalid|ocupado|no-guardado)$/.test(r.error || "")) return;
+        // el servidor no lo guardó: no se le dice que quedó listo, y lo escrito sigue ahí para enviarlo otra vez
+        dropLocalRecord(res); setDoneToast(false); setTile(null); setStage("rules"); setRegFalla(true);
+      }).catch(() => {});
     } catch (e) { /* offline / no endpoint */ }
     // 3) el huésped entra directo a Mi espacio; el aviso es un lightbox que se
     //    cierra solo (antes había una pantalla intermedia con un botón).
@@ -594,6 +599,7 @@ function App() {
       )}
       <div style={adminPreview && stage !== "admin" ? { paddingTop: 38 } : undefined} key={stage + (tile || "") + (res?.id || "")}>{view}</div>
       {doneToast && <DoneLightbox t={t} onClose={() => setDoneToast(false)} />}
+      {regFalla && <DoneLightbox t={t} falla onClose={() => setRegFalla(false)} />}
       {acctNudge && !acctOpen && res && stage === "bento" && (
         <AccountNudge t={t} onOpen={() => { setAcctNudge(false); setAcctOpen(true); }} onDismiss={dismissAcct} />
       )}

@@ -281,6 +281,8 @@ const T = {
     lateCheckoutFine: "1 noche + reservas perdidas",
 
     /* done */
+    regFallaTitle: "Tu registro no salió",
+    regFallaBody: "No pudimos confirmar tu reserva. Escríbenos por el chat de tu reserva y te ayudamos a terminarlo.",
     doneTitle: "Todo listo",
     doneSub: "Tu registro fue enviado. El corazón ya empezó a sentir que este viaje está por empezar.",
     doneQuote: "Nos llena de emoción la posibilidad de compartir este espacio contigo.",
@@ -638,6 +640,8 @@ const T = {
     reparacion: "+ repair", upToWord: "up to", perGuestNight: "per guest / night",
     lateCheckoutFine: "1 night + lost bookings",
 
+    regFallaTitle: "Your registration wasn't sent",
+    regFallaBody: "We couldn't confirm your reservation. Message us in your reservation chat and we'll help you finish.",
     doneTitle: "All set",
     doneSub: "Your check-in has been sent. The heart already feels this journey is about to begin.",
     doneQuote: "We're filled with joy at the chance to share this space with you.",
@@ -1589,13 +1593,17 @@ const Backend = {
     if (!this.isConnected()) return { ok: false, offline: true };
     // Reintenta: si el envío se corta (red del huésped, Drive lento), el
     // registro se perdía y la reserva quedaba marcada sin datos que leer.
-    let last = null;
+    let last = null, esperas = 0;
     for (let i = 0; i < 3; i++) {
       try {
         const r = await this.call("submitForm", { reservation, form, sig: this.firmaDe(reservation && reservation.code) });
         if (r && r.ok !== false) return r;
         last = r;
       } catch (e) { last = { ok: false, error: String((e && e.message) || e) }; }
+      const err = last && last.error;
+      if (err === "code-invalid") return last;   // la reserva no existe: repetir no cambia nada
+      // el primer envío sigue buscando la reserva en el servidor: se le da tiempo sin gastar un intento
+      if (err === "buscando" && esperas++ < 5) { i--; await new Promise((res) => setTimeout(res, 30000)); continue; }
       if (i < 2) await new Promise((res) => setTimeout(res, 2500 * (i + 1)));
     }
     return last || { ok: false };

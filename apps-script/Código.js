@@ -333,7 +333,7 @@ function listReservations_(opts) {
     if (page === 1) out.meta.propertiesStatus = pRes.code;
     if (pRes.code !== 200) {
       if (page === 1) { out.meta.error = 'properties HTTP ' + pRes.code + ': ' + shortMsg_(pRes.json); return out; }
-      break;
+      out.meta.truncated = 1; break;
     }
     var batch = pRes.json.data || pRes.json.properties || [];
     batch.forEach(function (p) { if (p && p.id) { propIds.push(p.id); propMap[p.id] = p; } });
@@ -383,6 +383,7 @@ function listReservations_(opts) {
     });
     if (found()) { out.meta.foundAfterCalls = calls; break; }
   }
+  if (pending.length && !found()) out.meta.truncated = pending.length;
   out.meta.calls = calls;
   var globalOk = true;
   out.meta.reservationsMode = 'properties-batch';
@@ -1121,6 +1122,7 @@ function scheduledSync() { if (typeof holaSoyRespaldo_ === 'function' && holaSoy
 function quickSync() {
   if (typeof holaSoyRespaldo_ === 'function' && holaSoyRespaldo_()) return;   // traslado: otro proyecto atiende lo de fondo (trasladocorte.js)
   try { listReservations_({ days: 90, fast: true }); } catch (e) {}
+  try { regPorComprobarRevisar_(); } catch (e) { console.error('regPorComprobarRevisar_: ' + e); }
   try { regRecepcionEnviar_(); } catch (e) { console.error('regRecepcionEnviar_: ' + e); }
   try { baldoneRecepcionCorregir_(); } catch (e) { console.error('baldoneRecepcionCorregir_: ' + e); }
   try { juanRecepcionQuitar_(); } catch (e) { console.error('juanRecepcionQuitar_: ' + e); }
@@ -1332,10 +1334,120 @@ function ensureSyncTriggers_() {
    4 · SUBMIT FORM — guarda el registro completo
    (Formularios + Huespedes) y sube documentos a Drive.
    ============================================================ */
+/* ═══ EL REGISTRO TOMA LOS DATOS DE LA RESERVA DEL SERVIDOR (27-dic-2026) ═══════════════════════════════════
+   Del teléfono solo vale el código. Propiedad, apartamento, fechas y capacidad salen de la hoja Reservas; si no está
+   (recién hecha), se busca en Hospitable antes de decir que no. Tres salidas:
+   · está → se guarda y sale como siempre;
+   · Hospitable respondió completo y no está → { ok:false, error:'code-invalid' } y queda en Seguimiento;
+   · no se pudo saber (Hospitable caído, búsqueda a medias) → se guarda «por comprobar», se avisa al equipo y no sale a
+     la recepción ni al huésped hasta que quickSync encuentra la reserva (regPorComprobarRevisar_). */
+var REG_PERSONAS_MAX_ = 40;          // personas por registro
+var REG_POR_COMPROBAR_MAX_ = 50;     // registros por comprobar a la vez
+var REG_POR_COMPROBAR_ = 'por comprobar';
+function regMeta_(r) {
+  return { code: String(r.code), propertyName: String(r.propertyName || ''), apartment: String(r.apartment == null ? '' : r.apartment), checkin: r.checkin || '', checkout: r.checkout || '',
+    maxCapacity: r.maxCapacity, cupo: r.cupo, reservedGuests: r.reservedGuests };
+}
+/* → { reserva } | { error } | { duda: true } */
+function regReserva_(code) {
+  var n = normCode_(code), cache = CacheService.getScriptCache(), mia = function (x) { return normCode_(x.code) === n; }, r = null;
+  if (n.length < 3 || String(code).length > 40) return { error: 'code-invalid' };
+  try { r = findInReservasSheet_(code); } catch (e) { var snap = snapshotRead_(); r = snap && snap.list.filter(mia)[0]; }
+  if (r) return { reserva: r };
+  if (cache.get('reg_no_' + n)) return { error: 'code-invalid' };        // ya se buscó completo hace un momento
+  if (cache.get('reg_busca_' + n)) return { error: 'buscando' };         // un reintento mientras el primero sigue buscando
+  cache.put('reg_busca_' + n, '1', 300);
+  var lr = null, m = {};
+  try {
+    lr = listReservations_({ days: 365, fast: true, findCode: code }) || {}; m = lr.meta || {}; r = findInReservasSheet_(code);
+    if (!r && (r = (lr.reservations || []).filter(mia)[0])) syncReservasSheet_([r]);   // la hoja estaba ocupada: se anota ahora
+  } catch (e) { m = { error: String(e) }; }
+  cache.remove('reg_busca_' + n);
+  if (r) return { reserva: r };
+  if (m.reservationsStatus !== 200 || m.error || m.truncated || m.sheetWriteError) return { duda: true };
+  cache.put('reg_no_' + n, '1', 600);
+  return { error: 'code-invalid' };
+}
+/* Correo al equipo, una vez por reserva y motivo cada 6 h; siempre queda en Envíos. Sin nombres de huéspedes. */
+function regAvisar_(motivo, meta, heading, para, rows) {
+  logSend_('registro-' + motivo, meta, '', true, heading);
+  var cache = CacheService.getScriptCache(), k = 'reg_aviso_' + motivo + '_' + normCode_(meta.code); if (cache.get(k)) return;
+  try {
+    var s = emailShell_({ eyebrow: 'Registro de huésped', heading: heading, paras: [para], rows: [['Reserva', meta.code], ['Propiedad', meta.propertyName]].concat(rows || []) });
+    if (sendMail_(adminEmails_(), 'Registro · ' + heading + ' · ' + meta.code, s.text, s.html)) cache.put(k, '1', 21600);
+  } catch (e) { console.warn('regAvisar_: ' + e); }
+}
+function regPorComprobarLeer_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('REG_POR_COMPROBAR') || '[]'); } catch (e) { return []; } }
+/* Pone (o quita) un código de la lista, con candado. false: la lista está llena o no hubo candado. */
+function regPorComprobarPoner_(code, quitar) {
+  var n = normCode_(code), lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) { return false; }
+  try {
+    var l = regPorComprobarLeer_(), esta = l.some(function (x) { return x.c === n; });
+    if (quitar) l = l.filter(function (x) { return x.c !== n; });
+    else if (!esta) { if (l.length >= REG_POR_COMPROBAR_MAX_) return false; l.push({ c: n, t: Date.now() }); }
+    PropertiesService.getScriptProperties().setProperty('REG_POR_COMPROBAR', JSON.stringify(l));
+    return true;
+  } finally { lock.releaseLock(); }
+}
+/* quickSync, después de sincronizar: lo que quedó por comprobar y ya tiene reserva se completa con los datos de ella y sale. */
+function regPorComprobarRevisar_() {
+  var hechos = 0;
+  regPorComprobarLeer_().forEach(function (x) {
+    if (hechos >= 5) return;
+    var r = findInReservasSheet_(x.c);
+    if (!r) { if (Date.now() - x.t > 30 * 86400000) regPorComprobarPoner_(x.c, true); return; }   // las filas se quedan; solo se deja de buscar
+    var lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) { return; }
+    var meta = regMeta_(r), ss = SpreadsheetApp.openById(CFG_().SHEET_ID), n = 0, est = SCHEMA_['Formularios'].length;
+    try {
+      var filas = function (nombre, ancho, cb) {
+        var sh = ss.getSheetByName(nombre); if (!sh || sh.getLastRow() < 2) return;
+        sh.getRange(2, 1, sh.getLastRow() - 1, ancho).getValues().forEach(function (v, i) { if (normCode_(v[1]) === x.c) cb(sh, i + 2, v); });
+      };
+      filas('Formularios', est, function (sh, i, v) {
+        if (v[est - 1] !== REG_POR_COMPROBAR_) return;
+        ponerFilas_(sh.getRange(i, 2, 1, 5), [[meta.code, meta.propertyName, meta.apartment, meta.checkin, meta.checkout]]); sh.getRange(i, est).setValue('completo'); n++;
+      });
+      if (n) {
+        ['Huespedes', 'Documentos'].forEach(function (h) { filas(h, 4, function (sh, i) { ponerFilas_(sh.getRange(i, 2, 1, 3), [[meta.code, meta.apartment, meta.checkin]]); }); });
+        markReservaStatus_(ss, meta.code, 'completo');
+        var snap = getRegistrationScan_(x.c); if (snap && snap.record) writeRegistrationSnapshot_(x.c, snap.record);
+      }
+      SpreadsheetApp.flush();
+    } finally { lock.releaseLock(); }
+    regPorComprobarPoner_(x.c, true); if (!n) return;   // lo reinició el equipo o ya entró otro registro
+    hechos++;
+    var rec = (getRegistration_({ code: x.c, rescan: true }) || {}).record || {}, gente = (rec.guests || []).length;
+    try { if (!regRecepcionProgramarSiToca_(meta)) { var s = regRecepcionMandar_(x.c); if (s && s.ok) regRecepcionMarcarEnviado_(x.c, meta); } } catch (e) { logSend_('recepcion-programada', meta, '', false, String(e)); }
+    regBienvenida_(meta, (rec.contact && rec.contact.email) || (rec.booker && rec.booker.email));
+    regCupoAvisar_(meta, gente);
+  });
+  return hechos;
+}
+/* Más personas que el cupo: se guarda igual y el equipo se entera. */
+function regCupoAvisar_(meta, llegaron) {
+  var cupo = Number(meta.cupo) || 0;
+  if (cupo <= 1 || llegaron <= cupo) return;   // 1 es lo que sale cuando la hoja no tiene el dato
+  regAvisar_('cupo', meta, 'Más personas que el cupo', 'El registro se guardó y siguió su camino. Revisa con el huésped cuántas personas llegan.',
+    [['Cupo', String(cupo)], ['Personas registradas', String(llegaron)]].concat(llegaron > REG_PERSONAS_MAX_ ? [['Guardadas', String(REG_PERSONAS_MAX_)]] : []));
+}
+function regBienvenida_(meta, email) {
+  if (!email) return;
+  var gok = false, gd = '';
+  try { var wc = guestWelcomeContent_(meta); gok = sendMail_(email, wc.subject, wc.text, wc.html); } catch (e) { gd = String(e); }
+  logSend_('email-huesped', meta, email, gok, gok ? 'Bienvenida enviada' : (gd || 'falló'));
+}
 function submitForm_(body, ses) {
   var f = body.form || {};
-  var meta = body.reservation || {};
-  var guests = f.guests || [];
+  var pedido = body.reservation || {}, busca = regReserva_(pedido.code || '');
+  if (busca.error) {
+    // no se pierde: queda en Seguimiento (con sus topes) y se cierra sola si la reserva aparece
+    if (busca.error === 'code-invalid' && normCode_(pedido.code).length >= 3) { try { reportProblem_({ code: pedido.code, stage: 'deep', note: 'al enviar el registro' }); } catch (e) {} }
+    return { ok: false, error: busca.error };
+  }
+  var duda = !busca.reserva, meta = regMeta_(busca.reserva || pedido);
+  if (duda) { delete meta.cupo; delete meta.maxCapacity; if (!regPorComprobarPoner_(meta.code)) return { ok: false, error: 'ocupado' }; }
+  var todos = Array.isArray(f.guests) ? f.guests.filter(Boolean) : [], guests = todos.slice(0, REG_PERSONAS_MAX_);
+  f.guests = guests; if (guests.length) f.count = guests.length;
   var booker = f.booker || {};
   var code = meta.code || '';
   var saveError = '';
@@ -1343,7 +1455,7 @@ function submitForm_(body, ses) {
   // 1) Guardado en Sheets/Drive — si algo falla, lo registramos pero NO impedimos
   //    el envío de correos/WhatsApp (que es lo crítico para el encargado).
   try {
-    subFolder = submitFormSave_(body, f, meta, guests, booker, code);
+    subFolder = submitFormSave_(body, f, meta, guests, booker, code, duda ? REG_POR_COMPROBAR_ : 'completo');
   } catch (e) {
     saveError = String(e && e.message || e);
     logSend_('guardado', meta, '', false, 'Error al guardar en Sheets/Drive: ' + saveError);
@@ -1358,6 +1470,13 @@ function submitForm_(body, ses) {
     draftUpsert_(normCode_(code), { started_at: f.startedAt ? new Date(f.startedAt).toISOString() : nowIso, submitted_at: nowIso,
       status: 'enviado', step: 'enviado', property_name: meta.propertyName || '', completed_by: f.completedBy || 'huésped' });
   } catch (e) {}
+
+  if (duda) {
+    if (saveError) return { ok: false, error: 'no-guardado' };   // el teléfono reintenta
+    regAvisar_('por-comprobar', meta, 'Registro por comprobar', 'No se pudo confirmar la reserva en Hospitable. El registro quedó guardado; sale solo a la recepción cuando la reserva aparezca. Si el huésped llega hoy, revísalo.', []);
+    return { ok: true, porComprobar: true, docsFolder: '', saveError: '' };
+  }
+  regCupoAvisar_(meta, todos.length);
 
   // 2) Envíos (siempre se intentan)
   var regPdf = null;
@@ -1378,12 +1497,7 @@ function submitForm_(body, ses) {
 
   // 3) Correo de bienvenida al huésped (branded)
   var guestEmail = (f.contact && f.contact.email) || booker.email || '';
-  if (guestEmail) {
-    var gok = false, gd = '';
-    try { var wc = guestWelcomeContent_(meta); gok = sendMail_(guestEmail, wc.subject, wc.text, wc.html); }
-    catch (e) { gd = String(e); }
-    logSend_('email-huesped', meta, guestEmail, gok, gok ? 'Bienvenida enviada' : (gd || 'falló'));
-  }
+  regBienvenida_(meta, guestEmail);
 
   return { ok: true, docsFolder: subFolder ? subFolder.getUrl() : '', saveError: saveError, sendReport: { email: emailRes, whatsapp: waRes } };
 }
@@ -1488,7 +1602,7 @@ function regRecepcionMandar_(code) {
    'completo' pero sin ninguna fila en Formularios/Huespedes — el resumen del
    panel salía vacío ("La reserva aún no tiene filas…"). Así 'completo' siempre
    implica que los datos del huésped ya están guardados. */
-function submitFormSave_(body, f, meta, guests, booker, code) {
+function submitFormSave_(body, f, meta, guests, booker, code, estado) {
   var ss = SpreadsheetApp.openById(CFG_().SHEET_ID);
   var now = new Date().toISOString();
 
@@ -1526,11 +1640,11 @@ function submitFormSave_(body, f, meta, guests, booker, code) {
     phone_(f.contact && f.contact.phone), phone_(f.contact && f.contact.emergency),
     f.count || guests.length,
     f.acceptedRulesAt ? new Date(f.acceptedRulesAt).toISOString() : now,
-    '', 'completo'
+    '', estado || 'completo'
   ]);
 
   // marca status_form = completo en Reservas (ya con los datos guardados)
-  markReservaStatus_(ss, code, 'completo');
+  if (estado !== REG_POR_COMPROBAR_) markReservaStatus_(ss, code, 'completo');
 
   // ---- FASE 2 · documentos en Drive (lento) ----
   var parent = DriveApp.getFolderById(CFG_().DRIVE_FOLDER);

@@ -340,6 +340,12 @@ function motivoLectura(e) {
   if (m === "timeout" || m === "network-error") return "red";
   return "servicio";
 }
+/* El detalle que acompaña al motivo sale de una lista cerrada: un mensaje de error puede traer pedazos de lo leído. */
+function detalleLectura(e) {
+  const m = String((e && e.message) || e || ""), http = /^anthropic HTTP (\d{3})\b/.exec(m);
+  if (http) return "http-" + http[1];
+  return /^(rate-limit|timeout|network-error|code-required|code-invalid|no-anthropic-key|anthropic-failed|invalid-image|respuesta-(cortada|rechazada|vacia))$/.test(m) ? m : "otro";
+}
 async function readDocumentAI(dataUrl, opts) {
   const o = opts || {};
   const src = /^data:(.*?);base64,/.test(dataUrl || "") ? await downscaleForAI(dataUrl) : dataUrl;
@@ -375,14 +381,15 @@ Reglas:
     }
     const jm = /\{[\s\S]*\}/.exec(resp);
     if (!jm) return { ok: false, reason: "servicio", detalle: "sin-json" };
-    const j = JSON.parse(jm[0]);
+    let j;
+    try { j = JSON.parse(jm[0]); } catch (e) { return { ok: false, reason: "servicio", detalle: "json-roto" }; }
     const rotation = [90, 180, 270].includes(+j.rotation) ? +j.rotation : 0;
     if (j.is_document === false) return { ok: false, reason: "notId", isDocument: false, rotation };
     // el nombre manda: si lo leyó, la lectura sirve aunque el modelo la marque "no legible"
     if (!(j.full_name || "").trim()) return { ok: false, reason: "invalid", isDocument: true, rotation };
     return { ok: true, isDocument: true, name: (j.full_name || "").trim(), id: (j.id_number || "").trim(), docType: j.doc_type, rotation };
   } catch (e) {
-    return { ok: false, reason: motivoLectura(e), detalle: String((e && e.message) || e).slice(0, 80) };
+    return { ok: false, reason: motivoLectura(e), detalle: detalleLectura(e) };
   }
 }
 

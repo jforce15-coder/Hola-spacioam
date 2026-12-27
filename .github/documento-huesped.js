@@ -19,6 +19,7 @@ const FOTO = 'data:image/jpeg;base64,AAAA', BUENA = '{"is_document":true,"full_n
 /* ── 1 · servidor ── */
 let pedidos = [], modelo;
 ctx.registrarUsoIA_ = () => {};
+ctx.Session = { getScriptTimeZone: () => 'America/Guatemala' };
 ctx.CFG_ = () => ({ SHEET_ID: 'x', DRIVE_FOLDER: 'y', ANTHROPIC_API_KEY: 'x' });
 ctx.uf_ = (u, o) => { const p = JSON.parse(o.payload); pedidos.push(p); const r = modelo(p); return { getResponseCode: () => r.code || 200, getContentText: () => JSON.stringify(r) }; };
 const texto = (t, stop) => ({ content: [{ type: 'text', text: t }], stop_reason: stop || 'end_turn' });
@@ -49,7 +50,7 @@ const tel = { console, JSON, String, Math, RegExp, Error, Promise, window: { Bac
   reportProblem: async (x) => { avisos.push(x); return { ok: true }; } } },
   localStorage: { getItem: () => admin }, downscaleForAI: async (d) => d, rotateDataUrl: async (d) => d, enhanceForAI: async (d) => d, loadImg: async () => ({ width: 10, height: 5 }) };
 vm.createContext(tel);
-vm.runInContext(['motivoLectura', 'readDocumentAI', 'readDocumentRobust', 'docSalida', 'avisarDocTrabado'].map((n) => sacar(P, n)).join('\n') + '\n' + /\nconst DOC_FALLOS_AVISO = [^\n]*/.exec(P)[0], tel);
+vm.runInContext(['motivoLectura', 'detalleLectura', 'readDocumentAI', 'readDocumentRobust', 'docSalida', 'avisarDocTrabado'].filter((n) => P.includes('function ' + n + '(')).map((n) => sacar(P, n)).join('\n') + '\n' + /\nconst DOC_FALLOS_AVISO = [^\n]*/.exec(P)[0], tel);
 const lee1 = async (f) => { llamadas = []; responde = f; return tel.readDocumentRobust(FOTO); };
 
 /* ── 3 · textos de verdad ── */
@@ -62,6 +63,10 @@ const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docI
     ok(!x.ok && x.reason === motivo && llamadas.length === 1, msg + ' → «' + motivo + '», con una sola llamada');
   }
   let x = await lee1(() => 'no puedo ayudarte'); ok(x.reason === 'servicio', 'una respuesta sin datos es un fallo del lector, no de la foto');
+  x = await lee1(() => '{"is_document":true,"full_name":Ana Inventada}');
+  ok(x.reason === 'servicio' && x.detalle === 'json-roto', 'una respuesta mal armada deja un detalle fijo, sin nada de lo leído');
+  x = await lee1(() => new Error('algo con Ana Inventada')); ok(x.detalle === 'otro', 'un error desconocido tampoco lleva su texto');
+  x = await lee1(() => new Error('anthropic HTTP 529: overloaded')); ok(x.detalle === 'http-529', 'un error conocido sí dice cuál fue');
   x = await lee1(() => '{"is_document":true,"full_name":""}'); ok(x.reason === 'invalid' && llamadas.length === 2, 'una foto que de verdad no se lee sigue siendo «no se lee», con su segundo intento');
   x = await lee1(() => '{"is_document":false}'); ok(x.reason === 'notId' && llamadas.length === 1, 'una foto que no es un documento lo dice');
   x = await lee1(() => BUENA); ok(x.ok && x.name === 'Ana Inventada', 'una lectura buena llena los datos');
@@ -94,6 +99,26 @@ const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docI
   inc(); ok(correos.length === 1, 'con el registro ya completo no avisa');
   ver().Reservas.filas[1][10] = ''; correos = []; inc({ note: '<b>texto de afuera</b>' });
   ok(correos.length === 1 && !/texto de afuera/.test(correos[0]), 'al correo no entra el texto que manda el teléfono');
+
+  /* refuerzos de la incidencia */
+  const filas = () => ver().Incidencias.filas.slice(1), I = ctx.SCHEMA_.Incidencias, col = (k) => filas()[0][I.indexOf(k)];
+  reset(); inc({ note: 'servicio · Ana Inventada 1234' }); ok(col('note') === 'servicio', 'en la hoja solo entra un detalle de la lista');
+  reset(); inc({ note: 'servicio · http-529' }); ok(col('note') === 'servicio · http-529', 'y el detalle conocido se conserva');
+  reset(); inc({ code: ' hm-x 1 ' }); ok(col('code') === 'HMX1', 'se guarda el código de la reserva, no el que mandó el teléfono');
+  reset(); inc({ device: 'x'.repeat(5000) }); ok(col('device').length === 200, 'el aparato se guarda corto');
+  let puesto = false, ocupado = false; const pasos = [];
+  ctx.LockService = { getScriptLock: () => ({ waitLock() { if (ocupado) throw new Error('ocupado'); puesto = true; }, tryLock: () => true, releaseLock() { puesto = false; } }) };
+  ctx.sendMail_ = () => { pasos.push('correo ' + puesto); return true; };
+  const agregar = ctx.agregarFila_; ctx.agregarFila_ = (h, f) => { pasos.push('fila ' + puesto); return agregar(h, f); };
+  reset(); inc(); ctx.reportProblem_({ code: 'PERDIDO1', stage: 'quick' });
+  ok(pasos.join() === 'fila true,correo false,fila true,correo false', 'se guarda dentro del candado y el correo sale fuera');
+  inc(); ok(!puesto, 'una repetida suelta el candado');
+  reset(); ocupado = true; ok(!inc().ok && !filas().length, 'sin candado no guarda ni dice que guardó'); ocupado = false;
+  const guardado = {}; ctx.CacheService = { getScriptCache: () => ({ get: (k) => guardado[k] || null, put: (k, v) => { guardado[k] = v; }, remove() {} }) };
+  reset(); pasos.length = 0; for (let i = 0; i < 25; i++) ctx.reportProblem_({ code: 'PERDIDO' + i, stage: 'quick' });
+  ok(filas().length === 25 && pasos.filter((p) => /^correo/.test(p)).length === 10, 'reserva no encontrada: pasado el tope por hora, guarda sin mandar correo');
+  inc(); ok(pasos.filter((p) => /^correo/.test(p)).length === 11, 'ese tope no calla el aviso de un documento');
+  reset(); ok(!ctx.reportProblem_({ code: 'A'.repeat(41), stage: 'quick' }).ok && !filas().length && ctx.reportProblem_({ code: 'A'.repeat(40), stage: 'quick' }).ok, 'un código demasiado largo no entra');
 
   /* ── 5 · cuántos huéspedes ── */
   const O = lee('screens-onboarding.jsx'); vm.runInContext(sacar(O, 'cuentaHuespedes') + sacar(O, 'countElegidoDe'), tel);

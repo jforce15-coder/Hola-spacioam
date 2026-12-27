@@ -3201,35 +3201,58 @@ var DOC_MOTIVOS_ = { invalid: 'La foto no se pudo leer', notId: 'La foto no pare
   tope: 'Se llegó al tope de lecturas de esta hora', red: 'Se cortó la conexión' };
 function esDocumento_(stage) { return String(stage || '') === 'documento'; }
 
+/* Lo que se guarda de un documento sin leer: motivo y detalle de lista cerrada. Lo demás que mande el teléfono se descarta. */
+function docNota_(note) {
+  var p = String(note || '').split(' · '), motivo = Object.prototype.hasOwnProperty.call(DOC_MOTIVOS_, p[0]) ? p[0] : 'invalid';
+  var detalle = /^(http-\d{3}|rate-limit|timeout|network-error|code-required|code-invalid|no-anthropic-key|anthropic-failed|invalid-image|respuesta-(cortada|rechazada|vacia)|sin-json|json-roto|sin-lector|otro)$/.test(p[1] || '') ? p[1] : '';
+  return { motivo: motivo, texto: motivo + (detalle ? ' · ' + detalle : '') };
+}
+var INC_CODIGO_MAX_ = 40;
+var INC_CORREOS_HORA_ = 10;   // correos de «no encuentra su reserva» por hora, entre todos; pasado el tope, solo se guarda
+function incCorreoPermitido_() {
+  var cache = CacheService.getScriptCache(), k = 'inc_correo_' + Math.floor(Date.now() / 3600000), n = Number(cache.get(k) || 0);
+  if (n >= INC_CORREOS_HORA_) return false;
+  cache.put(k, String(n + 1), 3700);
+  return true;
+}
+
 function reportProblem_(body) {
   var code = String(body.code || '').trim();
   if (!code) return { ok: false, error: 'no-code' };
-  var doc = esDocumento_(body.stage), reserva = null;
+  if (code.length > INC_CODIGO_MAX_) return { ok: false, error: 'code-invalid' };
+  var doc = esDocumento_(body.stage), reserva = null, nota = doc ? docNota_(body.note) : null;
   if (doc) {   // un huésped falló 2 veces con su documento: solo cuenta con una reserva que existe
     reserva = findInReservasSheet_(code);
     if (!reserva) return { ok: false, error: 'code-invalid' };
     if (String(reserva.statusForm || '').toLowerCase() === 'completo') return { ok: true, listo: true };   // ya terminó: nada que avisar
   }
-  var sh = incidenciasSheet_();
-  var headers = SCHEMA_['Incidencias'];
-  var rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues() : [];
-  // no dupliques: si ya hay una pendiente con el mismo código, solo confirma
-  for (var i = 0; i < rows.length; i++) {
-    if (normCode_(rows[i][1]) === normCode_(code) && String(rows[i][4] || '') === 'pendiente' && esDocumento_(rows[i][2]) === doc) {
-      return { ok: true, duplicate: true };
+  // buscar la repetida, guardar y contar el correo van en un solo candado; el correo sale después, ya sin él
+  var correo = true, lock = LockService.getScriptLock();
+  try { lock.waitLock(25000); } catch (e) { return { ok: false, error: 'ocupado' }; }
+  try {
+    var sh = incidenciasSheet_();
+    var headers = SCHEMA_['Incidencias'];
+    var rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues() : [];
+    // no dupliques: si ya hay una pendiente con el mismo código, solo confirma
+    for (var i = 0; i < rows.length; i++) {
+      if (normCode_(rows[i][1]) === normCode_(code) && String(rows[i][4] || '') === 'pendiente' && esDocumento_(rows[i][2]) === doc) {
+        return { ok: true, duplicate: true };
+      }
     }
-  }
-  agregarFila_(sh, [nowISO_(), code, String(body.stage || ''), String(body.device || ''), 'pendiente', '', '', '', String(body.note || '').slice(0, 200)]);
+    agregarFila_(sh, [nowISO_(), comoTexto_(doc ? reserva.code : code), doc ? 'documento' : String(body.stage || '').slice(0, 20),
+      String(body.device || '').slice(0, 200), 'pendiente', '', '', '', doc ? nota.texto : String(body.note || '').slice(0, 200)]);
+    SpreadsheetApp.flush();
+    if (!doc) correo = incCorreoPermitido_();
+  } finally { lock.releaseLock(); }
 
   if (doc) {
     try {
-      var motivo = DOC_MOTIVOS_[String(body.note || '').split(' · ')[0]] || DOC_MOTIVOS_.invalid;
       var aviso = emailShell_({
         eyebrow: 'Incidencia de huésped',
         heading: 'Un huésped no logra subir su documento',
         paras: ['Falló 2 veces al subir la foto de su documento. Puede seguir si escribe los datos con esa misma foto; si no avanza, escríbele. También está en Seguimiento → Problemas por resolver.'],
         rows: [
-          ['Reserva', reserva.code], ['Propiedad', reserva.propertyName], ['Qué pasó', motivo],
+          ['Reserva', reserva.code], ['Propiedad', reserva.propertyName], ['Qué pasó', DOC_MOTIVOS_[nota.motivo]],
           ['Hora', Utilities.formatDate(new Date(), 'America/Guatemala', "d/MM/yyyy HH:mm")]
         ],
         footerNote: 'La alerta se cierra sola cuando el huésped termina su registro.'
@@ -3238,6 +3261,7 @@ function reportProblem_(body) {
     } catch (e) { console.warn('reportProblem_ documento: ' + e); }
     return { ok: true };
   }
+  if (!correo) return { ok: true };
 
   try {
     var shell = emailShell_({

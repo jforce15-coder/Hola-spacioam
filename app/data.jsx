@@ -233,6 +233,7 @@ const T = {
     regReminderMatch: "Registraste el mismo número de huéspedes que indica tu reserva, así que estás cubierto para el ingreso.",
     regReminderMismatch: "Tu reserva en la plataforma indica {res} huésped(es) y registraste {n}. Mientras se respete la capacidad no hay problema de nuestro lado, pero te recomendamos actualizar el número en tu reserva de la plataforma una vez que termines de llenar este formulario.",
     docsSub: "Sube el documento de cada huésped. Lo leeremos automáticamente y podrás confirmar o corregir los datos antes de continuar.",
+    faltaNumero: "Escribe otra vez el número de identificación: no lo guardamos en este teléfono.",
     allDocsRequired: "Valida el documento de cada huésped para continuar.",
     guestN: "Huésped", main: "principal", manager: "encargado",
     driverN: "Conductor", passengerN: "Acompañante", driversHowMany: "¿Cuántas personas irán manejando?",
@@ -600,6 +601,7 @@ const T = {
     regReminderMatch: "You registered the same number of guests your reservation lists, so you're covered for entry.",
     regReminderMismatch: "Your reservation on the platform lists {res} guest(s) and you registered {n}. As long as capacity is respected there's no problem on our side, but we recommend updating the number on your platform reservation once you finish this form.",
     docsSub: "Upload each guest's ID. We'll read it automatically and you can confirm or correct the data before continuing.",
+    faltaNumero: "Please enter the ID number again: we don't keep it on this phone.",
     allDocsRequired: "Validate each guest's document to continue.",
     guestN: "Guest", main: "primary", manager: "manager",
     driverN: "Driver", passengerN: "Passenger", driversHowMany: "How many people will be driving?",
@@ -1457,7 +1459,7 @@ const Backend = {
   async saveDraft(payload) {
     if (!this.isConnected()) return { ok: false, offline: true };
     for (let i = 0; i < 2; i++) {
-      try { const r = await this.call("saveDraft", payload); if (r && r.ok) return r; } catch (e) {}
+      try { const r = await this.call("saveDraft", payload); if (r && r.ok) return r; } catch (e) { if (e && e.message === "sin-reserva") return { ok: false }; }   // aún no está en la hoja: se queda en el teléfono
       await new Promise((r) => setTimeout(r, 1500));
     }
     return { ok: false };

@@ -1496,6 +1496,22 @@ function regBuscarCortada_(vivo) {
     correoBusqueda_('La búsqueda completa no termina', 'Se cortó por tiempo ' + x.n + ' veces seguidas. Los registros por comprobar que no tienen reserva siguen en la lista hasta que termine.', 'Este aviso llega como mucho una vez al día.');
   } catch (e) { console.error('regBuscarCortada_: ' + e); }
 }
+/* Registros sin comprobar que entraron hoy: al pasar de 50, Envíos y un correo al equipo, una vez al día. Solo avisa. */
+var REG_DUDA_DIA_ = 50;
+function regContarDuda_() {
+  try {
+    var p = PropertiesService.getScriptProperties(), hoy = Utilities.formatDate(new Date(), 'America/Guatemala', 'yyyy-MM-dd'), lock = LockService.getScriptLock(), mio = false, x, avisa;
+    try { mio = lock.tryLock(5000); } catch (e) {}
+    try {
+      x = JSON.parse(p.getProperty('REG_SIN_COMPROBAR') || '{}'); if (x.dia !== hoy) x = { dia: hoy, n: 0 };
+      x.n++; avisa = x.n > REG_DUDA_DIA_ && !x.aviso; if (avisa) x.aviso = 1;
+      p.setProperty('REG_SIN_COMPROBAR', JSON.stringify(x));
+    } finally { if (mio) lock.releaseLock(); }
+    if (!avisa) return;
+    logSend_('registros-por-comprobar', {}, '', true, 'Hoy entraron más de ' + REG_DUDA_DIA_ + ' registros por comprobar');
+    correoBusqueda_('Muchos registros por comprobar', 'Hoy entraron más de ' + REG_DUDA_DIA_ + ' registros cuya reserva no se pudo confirmar todavía. Siguen entrando y se comprueban solos; revisa Seguimiento → Problemas por resolver.', 'Este aviso llega como mucho una vez al día.');
+  } catch (e) { console.error('regContarDuda_: ' + e); }
+}
 /* Un registro que salió de la lista y cuya reserva apareció después: vuelve a la lista, se completa y su alerta se cierra. */
 function regReaparecidos_() {
   var sh = incidenciasSheet_(), n = sh.getLastRow(), hoja = null; if (n < 2) return;
@@ -1514,7 +1530,7 @@ function regSeguimiento_(stage, code) {
     return true;
   } catch (e) { console.error('regSeguimiento_: ' + e); return false; }
 }
-function regYaSalio_(r) { var co = regRecepcionYmd_(r.checkout); return !!co && co < Utilities.formatDate(new Date(), 'America/Guatemala', 'yyyy-MM-dd'); }
+function regYaSalio_(r) { var co = regRecepcionYmd_(r.checkout); return /^\d{4}-\d\d-\d\d$/.test(co) && co < Utilities.formatDate(new Date(), 'America/Guatemala', 'yyyy-MM-dd'); }
 /* Si una pasada cortada ya la había dejado «pendiente», se cierra para que no salga después de la estadía. */
 function regRecepcionVencer_(ss, code) {
   var sh = ss.getSheetByName('RecepcionProgramada'), f = sh && regRecepcionFila_(sh, code);
@@ -1587,7 +1603,7 @@ function submitForm_(body, ses) {
     return { ok: false, error: busca.error };
   }
   var duda = !busca.reserva, meta = regMeta_(busca.reserva || pedido);
-  if (duda) { delete meta.cupo; delete meta.maxCapacity; if (!regPorComprobarPoner_(meta.code)) return { ok: false, error: 'ocupado' }; }
+  if (duda) { delete meta.cupo; delete meta.maxCapacity; var yaEsta = regPorComprobarLeer_().some(function (x) { return x.c === normCode_(meta.code); }); if (!regPorComprobarPoner_(meta.code)) return { ok: false, error: 'ocupado' }; }
   var todos = Array.isArray(f.guests) ? f.guests.filter(Boolean) : [], guests = todos.slice(0, REG_PERSONAS_MAX_);
   f.guests = guests; if (guests.length) f.count = guests.length;
   var booker = f.booker || {};
@@ -1617,6 +1633,7 @@ function submitForm_(body, ses) {
 
   if (duda) {
     if (sinGuardar) return { ok: false, error: 'no-guardado' };
+    if (!yaEsta) regContarDuda_();
     regAvisar_('por-comprobar', meta, 'Registro por comprobar', 'No se pudo confirmar la reserva en Hospitable. El registro quedó guardado; sale solo a la recepción cuando la reserva aparezca. Si el huésped llega hoy, revísalo.', []);
     return { ok: true, porComprobar: true, docsFolder: '', saveError: '' };
   }
@@ -2064,16 +2081,32 @@ function draftClear_(code) {
   if (x.row) sh.deleteRow(x.row);
 }
 /* La app manda el formulario al pasar cada paso. Las fotos solo viajan la
-   primera vez (con _sig); después llegan como fileId. Devuelve sig → fileId. */
+   primera vez (con _sig); después llegan como fileId. Devuelve sig → fileId.
+   Solo guarda si la reserva está en la hoja. Si aún no está («sin-reserva»), el teléfono conserva el texto y las fotos van
+   con el envío. Fotos por código y por hora: BORRADOR_FOTOS_HORA_ (40 personas, quien reservó y sus repeticiones); la que
+   pasa del límite no se guarda en el borrador, pero sigue en el teléfono y va con el envío. */
+var BORRADOR_FOTOS_HORA_ = 60;
+function enReservas_(code) {
+  var n = normCode_(code);
+  try { return !!findInReservasSheet_(code); } catch (e) { var snap = snapshotRead_(); return !!(snap && snap.list.some(function (x) { return normCode_(x.code) === n; })); }
+}
+/* Cuántas de esas fotos caben todavía en la hora; las cuenta. Si la caché falla, caben todas. */
+function borradorFotos_(code, pide) {
+  if (!pide) return 0;
+  var que = 'borrador_' + code, lock = LockService.getScriptLock(), mio = false; try { mio = lock.tryLock(5000); } catch (e) {}
+  try { var caben = Math.max(0, Math.min(pide, BORRADOR_FOTOS_HORA_ - incVan_(que))); if (caben) incSumar_(que, caben); return caben; } catch (e) { return pide; } finally { if (mio) lock.releaseLock(); }
+}
 function saveDraft_(b) {
   var code = normCode_(b.code || '');
   if (!code) return { ok: false, error: 'code-required' };
+  if (!enReservas_(code)) return { ok: false, error: 'sin-reserva' };
   var meta = b.reservation || {}, f = b.form || {}, ids = {}, folder = null;
+  var caben = borradorFotos_(code, (f.docs || []).concat(f.booker && f.booker.doc).filter(function (d) { return d && d.dataUrl; }).length);
   var prev = draftInfo_(code) || {};
   function fld() { if (!folder) folder = getOrCreateFolder_(getOrCreateFolder_(DriveApp.getFolderById(CFG_().DRIVE_FOLDER), '_borradores'), code); return folder; }
   function img(d, name) {
     if (!d || !d.dataUrl) { if (d) delete d._sig; return; }
-    try { var s = saveDocImage_(fld(), d.dataUrl, 'borrador', code, name, ''); d.fileId = s.id; if (d._sig) ids[d._sig] = s.id; }
+    if (caben-- > 0) try { var s = saveDocImage_(fld(), d.dataUrl, 'borrador', code, name, ''); d.fileId = s.id; if (d._sig) ids[d._sig] = s.id; }
     catch (e) { logSend_('borrador', meta, '', false, 'No se pudo guardar la foto del borrador (' + name + '): ' + String(e && e.message || e)); }
     delete d.dataUrl; delete d._sig;
   }
@@ -4789,7 +4822,7 @@ function slug_(s) {
     .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'x';
 }
 function checkoutPlusMonths_(checkout, months) {
-  var d = checkout ? new Date(checkout + 'T12:00:00') : new Date();
+  var d = /^\d{4}-\d\d-\d\d$/.test(String(checkout || '')) ? new Date(checkout + 'T12:00:00') : new Date();   // sin una fecha clara, cuenta desde hoy
   d.setMonth(d.getMonth() + (months || 3));
   return d.toISOString();
 }

@@ -593,7 +593,7 @@ function DocUploader({ t, roleLabel, badge, badgeColor, doc, update }) {
             </div>
           )}
           <Field label={t.fullName} value={d.name || ""} required onChange={(v) => update({ name: v })} />
-          <div style={{ marginTop: 12 }}><Field label={t.idNumber} value={d.id || ""} onChange={(v) => update({ id: v })} /></div>
+          <div style={{ marginTop: 12 }}><Field label={t.idNumber} value={d.id || ""} required={!!d.pideId} onChange={(v) => update({ id: v })} /></div>
           <p style={{ fontFamily: C.sans, fontSize: 10.5, color: C.tierra, margin: "12px 0 0", letterSpacing: "0.02em", lineHeight: 1.5 }}>{t.confirmData}</p>
         </div>
       )}

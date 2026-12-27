@@ -6,6 +6,7 @@
    5. más personas que el cupo: se guarda y el equipo se entera; la lista tiene un límite;
    6. el teléfono no repite un código que no existe y espera si el servidor sigue buscando.
    7. búsquedas en Hospitable: un cupo por hora entre todos, por peso; lo que está en la hoja no lo usa; la lista se limpia sola.
+   8. borradores: se guardan con la reserva en la hoja, con un límite de fotos; si no, el texto queda en el teléfono.
    node .github/registro-servidor.js apps-script */
 process.env.SOLO_CARGAR = '1';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -160,6 +161,16 @@ prueba('una reserva que ya está en la hoja nunca se frena ni gasta cupo', () =>
 prueba('abrir Hola con un código que no está, sin buscar, tampoco gasta', () => { nueva(); for (let i = 0; i < 60; i++) busca('NOESTA', ''); enHospitable = [HOS('HMT5')]; return busca('HMT5', 'quick').ok; });
 prueba('a la hora siguiente hay cupo otra vez', () => { nueva(); llenar('quick'); return busca('NOESTAZ', 'quick').error === 'tope' && H60(() => busca('NOESTAZ', 'quick').error) === 'not-found'; });
 
+/* 8 */
+let subidas = 0; const borra = (code, n) => { const g = ctx.saveDocImage_; ctx.saveDocImage_ = () => ({ id: 'foto' + (++subidas), name: 'x', url: '' }); try { return ctx.saveDraft_({ code, step: 'docs', reservation: {}, form: { docs: Array.from({ length: n }, (_, i) => ({ name: 'Persona Inventada', file: 'a.jpg', dataUrl: 'data:image/jpeg;base64,xx', _sig: 's' + i })) } }); } finally { ctx.saveDocImage_ = g; } };
+const guardados = {}; ctx.draftInfo_ = (c) => guardados[c] || null; ctx.draftUpsert_ = (c, p) => { guardados[c] = p; };
+prueba('un borrador guarda sus fotos solo si la reserva está en la hoja', () => { nueva([FILA('HMB1')]); subidas = 0; const no = borra('HMB2', 2), van = subidas; const si = borra('hm-b1', 2); return no.ok === false && no.error === 'sin-reserva' && van === 0 && !guardados.HMB2 && si.ok && subidas === 2 && si.ids.s1 === 'foto2'; });
+prueba('si la hoja no responde, vale la copia de Drive', () => { nueva(); const b = ctx.findInReservasSheet_, sn = ctx.snapshotRead_; ctx.findInReservasSheet_ = () => { throw new Error('tarda'); }; ctx.snapshotRead_ = () => ({ list: [{ code: 'HMB3' }] }); try { return borra('HMB3', 1).ok && !borra('HMB4', 1).ok; } finally { ctx.findInReservasSheet_ = b; ctx.snapshotRead_ = sn; } });
+prueba('pasado el límite de fotos por hora, el texto se guarda igual y otra reserva sigue', () => { nueva([FILA('HMB5'), FILA('HMB6')]); subidas = 0; borra('HMB5', 41); const r = borra('HMB5', 41); const f = JSON.parse(guardados.HMB5.form_json); return r.ok && subidas === 60 && Object.keys(r.ids).length === 19 && f.docs.length === 41 && !f.docs[40].fileId && !/base64|_sig/.test(guardados.HMB5.form_json) && borra('HMB6', 1).ids.s0 && H60(() => borra('HMB5', 1)).ids.s0; });
+prueba('una salida que no es una fecha no cuenta como pasada: se envía como siempre', () => { const casos = ['10/01/2020', 'Fri Jan 10', '2020'].map((co, i) => { pend('HMB' + (70 + i), { co }); pasada(); return recepcion.length; }); if (casos.join() !== '1,1,1') throw new Error(casos.join()); return true; });
+prueba('pasados 50 registros sin comprobar en el día, un aviso; no frena ninguno', () => { nueva(); modo = 'caido'; const av = () => avisos().filter((c) => /Muchos registros por comprobar/.test(c.asunto)).length; const T = ctx.REG_POR_COMPROBAR_MAX_; ctx.REG_POR_COMPROBAR_MAX_ = 99; let a, r; try { for (let i = 0; i < 50; i++) manda('SINC' + i); manda('SINC1'); a = av(); r = [manda('SINC50'), manda('SINC51'), manda('SINC52')]; } finally { ctx.REG_POR_COMPROBAR_MAX_ = T; }
+  const uno = av(); const x = JSON.parse(props.REG_SIN_COMPROBAR); x.dia = '2020-01-01'; props.REG_SIN_COMPROBAR = JSON.stringify(x); manda('SINC1'); return a === 0 && r.every((q) => q.ok) && uno === 1 && av() === 1; });
+
 /* 6 · teléfono */
 (async () => {
   const D = fs.readFileSync(path.join(APP, 'data.jsx'), 'utf8'), fn = /\n  async submitForm\([\s\S]*?\n  \},/.exec(D)[0].trim().replace(/,$/, '');
@@ -172,5 +183,19 @@ prueba('a la hora siguiente hay cupo otra vez', () => { nueva(); llenar('quick')
   const fr = /\n  async findReservation\([\s\S]*?\n  \},/.exec(D)[0].trim().replace(/,$/, ''), o = vm.runInNewContext('({ ' + fr + ' })', { findReservation: () => null });
   Object.assign(o, { isConnected: () => true, saveReservation() {}, cachedReservation: () => null, call: async () => ({ raw: true, json: { ok: false, error: 'tope', canSync: 'quick' } }) });
   const t = await o.findReservation('X', 'quick'); ok(t.tope === true && t.canSync === 'quick' && !t.reservation, 'si no se buscó, el teléfono ofrece intentar otra vez o avisar, no dice que no existe');
+  const fd = /\n  async saveDraft\([\s\S]*?\n  \},/.exec(D)[0].trim().replace(/,$/, ''); let nd = 0; const od = vm.runInNewContext('({ ' + fd + ' })', { setTimeout: (f) => f(), Promise });
+  Object.assign(od, { isConnected: () => true, call: async () => { nd++; throw new Error('sin-reserva'); } }); const rd = await od.saveDraft({}); ok(rd.ok === false && nd === 1, 'si la reserva aún no está en la hoja, el teléfono no insiste con el borrador');
+  const A = fs.readFileSync(path.join(APP, 'app.jsx'), 'utf8'), trozo = /const BORRADOR_KEY[\s\S]*?\n(?=\nfunction emptyForm)/.exec(A); let ls = {}, reloj = 1e12;
+  const cx = trozo && vm.createContext({ JSON, normCode: (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), Date: { now: () => reloj }, localStorage: { getItem: (k) => ls[k] || null, setItem: (k, v) => { ls[k] = v; }, removeItem: (k) => { delete ls[k]; } } });
+  if (trozo) vm.runInContext(trozo[0], cx);
+  const guarda = () => cx.borradorGuardar('hm-b1', 'docs', { docs: [{ name: 'Persona Inventada', id: 'ID-NUMERO-1', file: 'a.jpg', dataUrl: 'data:xx', _sig: 's' }, { name: 'Otra Inventada' }], booker: { type: 'third', doc: { id: 'ID-NUMERO-2', dataUrl: 'data:yy' } }, contact: { email: 'ana@ejemplo.com' } });
+  const caso = (m, f) => { let v = false; try { ls = {}; reloj = 1e12; v = f(); } catch (e) { m += ' → ' + e.message; } ok(v, m); }, HORA = 36e5;
+  caso('el teléfono guarda lo escrito, sin fotos ni números de documento', () => { guarda(); const l = cx.borradorLeer('HMB1').form; return l.docs[0].name === 'Persona Inventada' && l.contact.email === 'ana@ejemplo.com' && !/data:|ID-NUMERO/.test(JSON.stringify(ls)) && l.docs[0].pideId && l.booker.doc.pideId && !l.docs[1].pideId; });
+  caso('al volver a guardar lo retomado, el número se sigue pidiendo', () => { guarda(); cx.borradorGuardar('HMB1', 'docs', cx.borradorLeer('HMB1').form); return cx.borradorLeer('HMB1').form.docs[0].pideId === true; });
+  caso('al día se borra, también si se abre con otro código o sin entrar', () => ['HMOTRO', '', undefined, 'HMB1'].every((c) => { reloj = 1e12; guarda(); reloj += 23 * HORA; cx.borradorLeer(c); const sigue = Object.keys(ls).length === 1; reloj += 2 * HORA; return !cx.borradorLeer(c) && sigue && !Object.keys(ls).length; }));
+  caso('en un teléfono compartido, una reserva no ve lo de otra', () => { guarda(); const no = ['HMOTRO', '', null].every((c) => !cx.borradorLeer(c)); cx.borradorGuardar('HMOTRO', 'docs', { docs: [{ name: 'Tercera Inventada' }] }); return no && !cx.borradorLeer('HMB1') && !/Persona Inventada/.test(JSON.stringify(ls)); });
+  caso('un guardado viejo no borra la copia nueva', () => { const at = guarda(); cx.borradorBorrar('HMB1', at - 1); const queda = !!cx.borradorLeer('HMB1'); cx.borradorBorrar('HMB1', at); return queda && !cx.borradorLeer('HMB1'); });
+  const O = fs.readFileSync(path.join(APP, 'screens-onboarding.jsx'), 'utf8'), dl = /const docListo = ([^\n]*);\n/.exec(O); const listo = dl && vm.runInNewContext(dl[1]), doc = { file: 'a.jpg', name: 'Persona Inventada' };
+  ok(!!dl && listo(doc) && !listo({ ...doc, pideId: true }) && !listo({ ...doc, pideId: true, id: ' ' }) && listo({ ...doc, pideId: true, id: '1' }) && !listo({ ...doc, file: '' }), 'sin el número que falta, o sin la foto, no se puede seguir');
   process.exit(fallo);
 })();

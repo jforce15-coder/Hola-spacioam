@@ -7,6 +7,7 @@
    4. equipo: al segundo fallo se anota una incidencia (una sola por reserva) y se cierra al terminar el registro;
    5. huéspedes: el número sale de la reserva hasta que el huésped toca otro.
    6. aviso: «enviado» solo si el servidor lo tomó.
+   7. cupo: el mayor entre la capacidad del alojamiento y las personas de una reserva confirmada.
    node .github/documento-huesped.js apps-script */
 process.env.SOLO_CARGAR = '1';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -127,11 +128,14 @@ const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docI
   ok(esperas === 30, 'el tope se revisa antes de tomar el candado');
   ok(cartas.length === 10 && cartas.map((h) => /hay más en Seguimiento/.test(h)).join() === Array(9).fill(false).concat(true).join(), 'solo el último correo de la hora dice que hay más en Seguimiento');
   ok(inc().ok && filas().length === 31, 'el tope de filas no calla el aviso de un documento');
+  r = ctx.reportProblem_({ code: 'perdido 3', stage: 'quick' });
+  ok(r.ok && r.duplicate && filas().length === 31 && esperas === 31, 'con el cupo de avisos lleno, un código que ya estaba anotado recibe que sí lo tenemos');
+  ok(/Pasados 30 avisos en la hora ya no se guardan/.test(cartas[9]), 'el último correo dice que pasados 30 ya no se guardan');
   ctx.LockService = candado; Object.keys(guardado).forEach((k) => delete guardado[k]);
   reset(); ok(!ctx.reportProblem_({ code: 'A'.repeat(41), stage: 'quick' }).ok && !filas().length && ctx.reportProblem_({ code: 'A'.repeat(40), stage: 'quick' }).ok, 'un código demasiado largo no entra');
 
   /* ── 5 · cuántos huéspedes ── */
-  const O = lee('screens-onboarding.jsx'); vm.runInContext(sacar(O, 'cuentaHuespedes') + sacar(O, 'countElegidoDe'), tel);
+  const O = lee('screens-onboarding.jsx'); vm.runInContext((/\nfunction cupoDe\([^\n]*/.exec(O) || ['\nfunction cupoDe(r) { return r.maxCapacity; }'])[0] + sacar(O, 'cuentaHuespedes') + sacar(O, 'countElegidoDe'), tel);
   const c = tel.cuentaHuespedes, e = tel.countElegidoDe;
   ok(c({ count: 2 }, { reservedGuests: 1 }) === 1, 'la reserva cambió de 2 a 1: se pide un solo documento');
   ok(c({ count: 2, countElegido: true }, { reservedGuests: 1 }) === 2, 'si el huésped eligió 2, se respeta');
@@ -148,5 +152,35 @@ const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docI
   ok(await avisa([LOCAL, { ok: true }]) === 'sending,sent 2', 'si quedó solo en el teléfono, reintenta una vez');
   ok(await avisa([LOCAL, LOCAL]) === 'sending,failed 2' && await avisa([new Error('x'), new Error('x')]) === 'sending,failed 2', 'si no sale, nunca dice enviado');
   ok([/chat de tu reserva/, /reservation chat/].every((x) => x.test(D)), 'y le dice que nos escriba por el chat de su reserva, en los dos idiomas');
+
+  /* ── 7 · cupo: una reserva de 7 en un alojamiento de 6 ── */
+  const res7 = (o, g) => ctx.normalizeHospitable_(Object.assign({ code: 'HMX7', guests: g || { total: 7, adult_count: 6, child_count: 1 }, properties: [{ id: 'p', name: 'Casa Inventada', capacity: { max: 6 } }],
+    reservation_status: { current: { category: 'accepted' } } }, o), {});
+  const est = (c) => ({ reservation_status: { current: { category: c } } });
+  ok(res7().cupo === 7 && res7().maxCapacity === 6, 'confirmada para 7 (6 adultos y 1 niño) en un alojamiento de 6: el cupo es 7 y la capacidad no cambia');
+  ok(res7({}, { total: 6, adult_count: 6, child_count: 1 }).cupo === 7, 'si el total deja fuera al niño, cuenta igual');
+  ok(['request', 'cancelled', 'not accepted', 'unknown', ''].every((x) => res7(est(x)).cupo === 6) && res7({}, { total: 2 }).cupo === 6, 'sin confirmar o sin dato, y con menos personas, vale la capacidad');
+  ctx.CacheService = { getScriptCache: () => ({ get: () => null, put() {}, remove() {} }) };
+  reset(); const H = ctx.SCHEMA_.Reservas; ctx.syncReservasSheet_([res7()]);
+  const dela = () => ctx.findReservation_({ code: 'HMX7', cupo: 50, reservedGuests: 50, maxCapacity: 50 }).reservation;
+  ok(dela().cupo === 7 && dela().maxCapacity === 6 && ctx.listFromSheet_().find((x) => x.code === 'HMX7').cupo === 7, 'la reserva guardada en la hoja da el mismo cupo, y lo que mande el teléfono no lo cambia');
+  const fila7 = ver().Reservas.filas.find((f) => f[0] === 'HMX7'); fila7[H.indexOf('reservation_status')] = ''; ok(dela().cupo === 6, 'una fila sin estado se queda con la capacidad');
+  ok(c({}, { reservedGuests: 7, maxCapacity: 6, cupo: 7 }) === 7 && c({ count: 40, countElegido: true }, { reservedGuests: 7, maxCapacity: 6, cupo: 7 }) === 7, 'el formulario pide a los 7, y no pasa del cupo aunque el borrador diga más');
+  ok(c({}, { reservedGuests: 7, maxCapacity: 6 }) === 7 && c({ count: 2, countElegido: true }, { reservedGuests: 7, maxCapacity: 6 }) === 2, 'sin cupo del servidor no se recorta a nadie');
+  ok([/capacityReached: "[^"]*chat de tu reserva/, /capacityReached: "[^"]*reservation chat/].every((x) => x.test(D)), 'al llegar al máximo dice que nos escriba por el chat de su reserva, en los dos idiomas');
+
+  /* a la recepción le llegan todos */
+  const siete = Array.from({ length: 7 }, (_, i) => ({ name: 'Persona Inventada ' + (i + 1), id: 'ID' + i, main: !i }));
+  const cod = fs.readFileSync(path.join(DIR, 'Código.js'), 'utf8'); let hechos = '', meta7, lista7;
+  vm.runInContext(sacar(cod, 'buildRegistrationPdf_').replace('buildRegistrationPdf_', 'pdfDeVerdad_'), ctx);
+  Object.assign(ctx.Utilities, { newBlob: (h) => { hechos = h; return { getAs: () => ({ setName: () => ({}) }) }; } });
+  ctx.buildRegistrationPdf_ = ctx.pdfDeVerdad_; ctx.notifyStation_ = (m, g) => { meta7 = m; lista7 = g; return { ok: true }; };
+  reset(); ctx.submitForm_({ reservation: { code: 'HMX1', propertyName: 'Casa Inventada', checkin: '2020-01-01', checkout: '2020-01-04', maxCapacity: 6, cupo: 7 }, form: { booker: { type: 'self' }, guests: siete, contact: {}, count: 7 } });
+  const carta = lista7 && ctx.stationMailContent_(meta7, lista7), guardado7 = ctx.getRegistrationScan_('HMX1').record;
+  ok(carta && /Huéspedes registrados: 7/.test(carta.text) && /Personas autorizadas: 7/.test(carta.text) && !/Capacidad/.test(carta.text + hechos) && /Personas autorizadas/.test(hechos) && siete.every((g) => hechos.includes(g.name)), 'el correo a la recepción dice 7 personas autorizadas y su PDF los nombra a todos');
+  ok(/Capacidad: hasta 6/.test(ctx.stationMailContent_({ maxCapacity: 6, cupo: 6 }, siete.slice(0, 2)).text), 'con el cupo de siempre sigue diciendo la capacidad');
+  reset(); ctx.syncReservasSheet_([res7()]); ver().Formularios.filas.push(['', 'HMX7', 'Casa Inventada']);
+  ok(/Personas autorizadas: 7/.test(ctx.stationMailContent_(ctx.metaForCode_('HMX7'), siete).text), 'lo que sale programado o se reenvía dice lo mismo');
+  ok(guardado7.guests.length === 7 && guardado7.count === 7, 'y lo guardado, con lo que se reenvía, también tiene a los 7');
   process.exit(fallo);
 })().catch((err) => { console.log('::error::' + err.stack); process.exit(1); });

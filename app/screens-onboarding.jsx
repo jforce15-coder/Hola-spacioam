@@ -308,7 +308,7 @@ function OverviewScreen({ t, res, onStart, onExit, onSwitchLang }) {
         {row(t.checkin, dia(res.checkin))}
         {row(t.checkout, dia(res.checkout))}
         {row(t.nights, nights)}
-        {row(t.capacity, `${t.upTo} ${res.maxCapacity}`)}
+        {row(t.capacity, `${t.upTo} ${cupoDe(res)}`)}
         <div style={{ marginTop: 22 }}><Btn full onClick={onStart}>{t.startForm} <Icon name="arrow" size={17} color={C.alabaster} /></Btn></div>
       </div>
     </Screen>
@@ -410,11 +410,15 @@ function BookerScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
 }
 
 /* ---------- DOCUMENTS FIRST (count + each guest's ID via AI read) ---------- */
+/* Hasta cuántas personas se pueden registrar: lo dice el servidor (cupoReserva_ en Código.js), nunca el formulario.
+   Una reserva guardada en el teléfono antes de esto no trae cupo: vale la capacidad del alojamiento hasta que se refresca. */
+function cupoDe(res) { const r = res || {}; return Number(r.cupo) || Number(r.maxCapacity) || Number(r.reservedGuests) || 1; }
 /* Cuántos huéspedes se registran: el número de la reserva, hasta que el huésped toca otro (countElegido). Antes el
    formulario guardaba el número al abrir y, si la reserva cambiaba de 2 a 1, seguía pidiendo el documento de un segundo. */
 function cuentaHuespedes(form, res) {
   const f = form || {}, r = res || {};
-  return (f.countElegido && f.count) || r.reservedGuests || f.count || 1;
+  const n = (f.countElegido && f.count) || r.reservedGuests || f.count || 1;
+  return r.cupo ? Math.min(n, cupoDe(r)) : n;   // sin cupo del servidor no se recorta a nadie
 }
 /* Un borrador de antes no dice si el número lo eligió el huésped: cuenta como elegido solo si ya llenó a todos. */
 function countElegidoDe(f, res) {
@@ -424,7 +428,7 @@ function countElegidoDe(f, res) {
   return n > 0 && n !== (res && res.reservedGuests) && (f.docs || []).slice(0, n).filter((d) => d && (d.name || "").trim()).length >= n;
 }
 function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
-  const max = res.maxCapacity;
+  const max = cupoDe(res);
   const count = cuentaHuespedes(form, res);
   const [err, setErr] = useStateO("");
   const errRef = useRefO(null);
@@ -464,7 +468,7 @@ function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
 
       <div style={{ background: C.white, borderRadius: 18, border: `1px solid ${C.grisCalido}`, padding: "20px 22px", marginBottom: 18 }}>
         <div style={{ fontFamily: C.sans, fontSize: 12.5, color: C.negro, marginBottom: 4, letterSpacing: "0.02em", fontWeight: 500 }}>{t.howMany}</div>
-        <div style={{ fontFamily: C.sans, fontSize: 11, color: C.tierra, marginBottom: 16, letterSpacing: "0.02em" }}>{t.capacityNote} {max} {t.people}.</div>
+        <div style={{ fontFamily: C.sans, fontSize: 11, color: C.tierra, marginBottom: 16, letterSpacing: "0.02em" }}>{max > res.maxCapacity ? t.capacityReserva : t.capacityNote} {max} {t.people}.</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
             <button key={n} className="sp-btn" onClick={() => setCount(n)}
@@ -473,7 +477,7 @@ function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
                 color: n === count ? C.alabaster : C.negro, transition: "all .18s " + C.ease }}>{n}</button>
           ))}
         </div>
-        {count === max && <div style={{ fontFamily: C.sans, fontSize: 11, color: C.peach, marginTop: 12, letterSpacing: "0.02em" }}>{t.capacityReached}</div>}
+        {count >= max && <div style={{ fontFamily: C.sans, fontSize: 12, color: C.negro, lineHeight: 1.6, marginTop: 12, letterSpacing: "0.02em" }}>{t.capacityReached}</div>}
       </div>
 
       {largeCap && (

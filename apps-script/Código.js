@@ -726,6 +726,13 @@ function estadoReserva_(r) {
   var cat = rs && (rs.current && (rs.current.category || rs.current.status) || rs.category || (typeof rs === 'string' ? rs : ''));
   return String(cat || (r && (r.status || r.state)) || '').toLowerCase();
 }
+/* Cuántas personas se pueden registrar: la capacidad del alojamiento o, si la reserva está confirmada y es para más, las de
+   la reserva (27-dic-2026: una reserva de 7 en un alojamiento de 6 no podía registrar a todos). Sin confirmar o sin dato,
+   la capacidad. maxCapacity sigue siendo la del alojamiento. */
+function cupoReserva_(capacidad, personas, estado) {
+  var cap = Number(capacidad) || 0, n = Number(personas) || 0;
+  return (/^(accepted|confirmed)$/i.test(String(estado || '').trim()) ? Math.max(cap, n) : cap) || n || 1;
+}
 function normalizeHospitable_(r, propMap) {
   if (!r) return null;
   propMap = propMap || {};
@@ -746,7 +753,7 @@ function normalizeHospitable_(r, propMap) {
 
   var g = r.guests || {};
   var count = (g && typeof g === 'object')
-    ? (g.total || ((g.adult_count || g.adults || 0) + (g.child_count || g.children || 0)) || 1)
+    ? (Math.max(Number(g.total) || 0, (Number(g.adult_count || g.adults) || 0) + (Number(g.child_count || g.children) || 0)) || 1)   // el mayor: si el total deja fuera a los niños, cuentan igual
     : (g || r.number_of_guests || 1);
 
   var propName = prop.name || prop.public_name || prop.private_name || prop.nickname || prop.internal_name
@@ -776,6 +783,7 @@ function normalizeHospitable_(r, propMap) {
     propertyShort: prop.private_name || prop.name || prop.public_name || propName,
     apartment: apt,
     maxCapacity: cap,
+    cupo: cupoReserva_(cap, count, estadoReserva_(r)),
     reservedGuests: count,
     checkin: checkin,
     checkout: checkout,
@@ -970,6 +978,7 @@ function rowToReservation_(r) {
     guestFirstName: r[5], guestLastName: r[6],
     guestName: ((r[5] || '') + ' ' + (r[6] || '')).trim(),
     reservedGuests: Number(r[7]) || 1, maxCapacity: Number(r[8]) || Number(r[7]) || 1,
+    cupo: cupoReserva_(r[8], r[7], r[15]),
     assignedEmail: r[9] || '', statusForm: r[10] || '', photo: r[12] || '',
     amount: (r[13] === '' || r[13] == null) ? null : Number(r[13]),
     currency: r[14] || '', status: r[15] || ''
@@ -1905,12 +1914,17 @@ function stationFor_(propertyName) {
    registro. Se comparte entre el envío real y el correo de prueba.
    Título: "Registro de ingreso - [propiedad]". Cuerpo con branding Spacio AM
    e info básica de la reserva. El formulario completo va como PDF adjunto. */
+function capacidadLinea_(meta, guests) {
+  var cap = Number(meta.maxCapacity || meta.capacity) || 0, cupo = Number(meta.cupo) || 0;
+  if (cap && cupo > cap) return ['Personas autorizadas', String(cupo)];   // la reserva confirmada es para más que la capacidad
+  return ['Capacidad', 'hasta ' + (cap || cupo || meta.reservedGuests || (guests && guests.length) || '')];
+}
 function stationMailContent_(meta, guests) {
   // (guestWelcomeContent_ definido abajo)
   var propId = meta.propertyName || meta.apartment || meta.code || '';
   var subject = 'Registro de ingreso - ' + propId;
   var ci = meta.checkin || '', co = meta.checkout || '';
-  var cap = meta.maxCapacity || meta.capacity || meta.reservedGuests || (guests && guests.length) || '';
+  var cap = capacidadLinea_(meta, guests);
   var n = nights_(ci, co);
   var text = [
     'Registro de ingreso completado.',
@@ -1920,7 +1934,7 @@ function stationMailContent_(meta, guests) {
     'Check-in: ' + (ci ? ci + ' · 3:00 PM' : ''),
     'Check-out: ' + (co ? co + ' · 11:00 AM' : ''),
     'Noches: ' + (n || ''),
-    'Capacidad: hasta ' + cap,
+    cap[0] + ': ' + cap[1],
     'Huéspedes registrados: ' + ((guests && guests.length) || 0),
     '',
     'El formulario completo va adjunto en PDF.',
@@ -1935,7 +1949,7 @@ function stationMailContent_(meta, guests) {
     + mrow('Check-in', ci ? ci + ' · 3:00 PM' : '')
     + mrow('Check-out', co ? co + ' · 11:00 AM' : '')
     + mrow('Noches', String(n || ''))
-    + mrow('Capacidad', 'hasta ' + cap)
+    + mrow(cap[0], cap[1])
     + mrow('Huéspedes registrados', String((guests && guests.length) || 0));
   var html = '<div style="background:#FAFAFA;margin:0;padding:0;">'
     + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAFA;"><tr><td align="center" style="padding:30px 16px;">'
@@ -2169,7 +2183,7 @@ function buildRegistrationPdf_(meta, f, guests) {
     f = f || {}; guests = guests || [];
     var booker = f.booker || {}, contact = f.contact || {};
     var ci = meta.checkin || '', co = meta.checkout || '';
-    var cap = meta.maxCapacity || meta.capacity || meta.reservedGuests || guests.length;
+    var cap = capacidadLinea_(meta, guests);
     function row(l, v) {
       return '<tr><td style="padding:9px 0;border-bottom:1px solid #EFEDEA;font-size:9px;letter-spacing:1.5px;color:#938B8A;text-transform:uppercase;">' + esc_(l) + '</td>'
         + '<td align="right" style="padding:9px 0;border-bottom:1px solid #EFEDEA;font-size:12.5px;color:#3E3F3F;">' + esc_(v) + '</td></tr>';
@@ -2181,7 +2195,7 @@ function buildRegistrationPdf_(meta, f, guests) {
     var booking = eyebrow('Reserva') + '<table width="100%" cellpadding="0" cellspacing="0">'
       + row('Código', meta.code || '') + row('Check-in', ci ? ci + ' · 3:00 PM' : '')
       + row('Check-out', co ? co + ' · 11:00 AM' : '') + row('Noches', String(nights_(ci, co) || ''))
-      + row('Capacidad', 'hasta ' + cap) + row('Huéspedes registrados', String(guests.length)) + '</table>';
+      + row(cap[0], cap[1]) + row('Huéspedes registrados', String(guests.length)) + '</table>';
     var who = eyebrow('Reservó') + '<div style="font-size:12.5px;color:#3E3F3F;">'
       + (booker.type === 'third' ? 'Reservado por un tercero / encargado' : 'Reservado por el propio huésped') + '</div>';
     if (booker.type === 'third' && booker.doc) {
@@ -3215,6 +3229,12 @@ function incVan_(que) { return Number(CacheService.getScriptCache().get(incClave
 /* Cuenta uno más de esta hora y dice cuántos van. Solo dentro del candado de reportProblem_. */
 function incSumar_(que) { var n = incVan_(que) + 1; CacheService.getScriptCache().put(incClave_(que), String(n), 3700); return n; }
 
+/* ¿Ya hay una pendiente con ese código? */
+function incRepetida_(sh, code, doc) {
+  var rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, SCHEMA_['Incidencias'].length).getValues() : [];
+  return rows.some(function (r) { return normCode_(r[1]) === normCode_(code) && String(r[4] || '') === 'pendiente' && esDocumento_(r[2]) === doc; });
+}
+
 function reportProblem_(body) {
   var code = String(body.code || '').trim();
   if (!code) return { ok: false, error: 'no-code' };
@@ -3225,20 +3245,14 @@ function reportProblem_(body) {
     if (!reserva) return { ok: false, error: 'code-invalid' };
     if (String(reserva.statusForm || '').toLowerCase() === 'completo') return { ok: true, listo: true };   // ya terminó: nada que avisar
   }
-  if (!doc && incVan_('fila') >= INC_FILAS_HORA_) return { ok: false, error: 'tope' };   // antes del candado: no hace esperar a nadie
+  // cupo lleno: se responde antes del candado, sin hacer esperar a nadie; si ese código ya estaba anotado, sí lo tenemos
+  if (!doc && incVan_('fila') >= INC_FILAS_HORA_) return incRepetida_(incidenciasSheet_(), code, doc) ? { ok: true, duplicate: true } : { ok: false, error: 'tope' };
   // buscar la repetida, guardar y contar el correo van en un solo candado; el correo sale después, ya sin él
   var correo = 0, lock = LockService.getScriptLock();
   try { lock.waitLock(25000); } catch (e) { return { ok: false, error: 'ocupado' }; }
   try {
     var sh = incidenciasSheet_();
-    var headers = SCHEMA_['Incidencias'];
-    var rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues() : [];
-    // no dupliques: si ya hay una pendiente con el mismo código, solo confirma
-    for (var i = 0; i < rows.length; i++) {
-      if (normCode_(rows[i][1]) === normCode_(code) && String(rows[i][4] || '') === 'pendiente' && esDocumento_(rows[i][2]) === doc) {
-        return { ok: true, duplicate: true };
-      }
-    }
+    if (incRepetida_(sh, code, doc)) return { ok: true, duplicate: true };   // no dupliques: solo confirma
     if (!doc && incVan_('fila') >= INC_FILAS_HORA_) return { ok: false, error: 'tope' };   // otro llenó el cupo mientras se esperaba
     agregarFila_(sh, [nowISO_(), comoTexto_(doc ? reserva.code : code), doc ? 'documento' : String(body.stage || '').slice(0, 20),
       String(body.device || '').slice(0, 200), 'pendiente', '', '', '', doc ? nota.texto : String(body.note || '').slice(0, 200)]);
@@ -3269,7 +3283,7 @@ function reportProblem_(body) {
       eyebrow: 'Incidencia de huésped',
       heading: 'Un huésped no encuentra su reserva',
       paras: ['El huésped intentó validar su código y, tras buscar en vivo, la reserva no apareció. Ya está registrada en Seguimiento → Problemas por resolver.']
-        .concat(correo === INC_CORREOS_HORA_ ? ['<b>Este es el último correo de esta hora.</b> Si entran más, no llega otro correo: hay más en Seguimiento → Problemas por resolver.'] : []),
+        .concat(correo === INC_CORREOS_HORA_ ? ['<b>Este es el último correo de esta hora.</b> Si entran más, no llega otro correo: hay más en Seguimiento → Problemas por resolver. Pasados ' + INC_FILAS_HORA_ + ' avisos en la hora ya no se guardan: al huésped se le pide que escriba por el chat de su reserva.'] : []),
       rows: [
         ['Código ingresado', code],
         ['Búsqueda realizada', body.stage === 'deep' ? 'Ampliada (60 días)' : 'Rápida (5 días)'],
@@ -4132,6 +4146,7 @@ function metaForCode_(code) {
       if (normCode_(fr[i][1]) === n) { meta = { code: fr[i][1], propertyName: fr[i][2], apartment: fr[i][3], checkin: fr[i][4], checkout: fr[i][5] }; break; }
     }
   }
+  try { var enHoja = findInReservasSheet_(code); if (enHoja) { meta.maxCapacity = enHoja.maxCapacity; meta.cupo = enHoja.cupo; } } catch (e) {}
   return meta;
 }
 /* Reenvía el formulario (PDF) de una reserva por el canal indicado

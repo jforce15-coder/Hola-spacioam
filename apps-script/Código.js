@@ -1914,12 +1914,17 @@ function stationFor_(propertyName) {
    registro. Se comparte entre el envío real y el correo de prueba.
    Título: "Registro de ingreso - [propiedad]". Cuerpo con branding Spacio AM
    e info básica de la reserva. El formulario completo va como PDF adjunto. */
+function capacidadLinea_(meta, guests) {
+  var cap = Number(meta.maxCapacity || meta.capacity) || 0, cupo = Number(meta.cupo) || 0;
+  if (cap && cupo > cap) return ['Personas autorizadas', String(cupo)];   // la reserva confirmada es para más que la capacidad
+  return ['Capacidad', 'hasta ' + (cap || cupo || meta.reservedGuests || (guests && guests.length) || '')];
+}
 function stationMailContent_(meta, guests) {
   // (guestWelcomeContent_ definido abajo)
   var propId = meta.propertyName || meta.apartment || meta.code || '';
   var subject = 'Registro de ingreso - ' + propId;
   var ci = meta.checkin || '', co = meta.checkout || '';
-  var cap = meta.maxCapacity || meta.capacity || meta.reservedGuests || (guests && guests.length) || '';
+  var cap = capacidadLinea_(meta, guests);
   var n = nights_(ci, co);
   var text = [
     'Registro de ingreso completado.',
@@ -1929,7 +1934,7 @@ function stationMailContent_(meta, guests) {
     'Check-in: ' + (ci ? ci + ' · 3:00 PM' : ''),
     'Check-out: ' + (co ? co + ' · 11:00 AM' : ''),
     'Noches: ' + (n || ''),
-    'Capacidad: hasta ' + cap,
+    cap[0] + ': ' + cap[1],
     'Huéspedes registrados: ' + ((guests && guests.length) || 0),
     '',
     'El formulario completo va adjunto en PDF.',
@@ -1944,7 +1949,7 @@ function stationMailContent_(meta, guests) {
     + mrow('Check-in', ci ? ci + ' · 3:00 PM' : '')
     + mrow('Check-out', co ? co + ' · 11:00 AM' : '')
     + mrow('Noches', String(n || ''))
-    + mrow('Capacidad', 'hasta ' + cap)
+    + mrow(cap[0], cap[1])
     + mrow('Huéspedes registrados', String((guests && guests.length) || 0));
   var html = '<div style="background:#FAFAFA;margin:0;padding:0;">'
     + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFAFA;"><tr><td align="center" style="padding:30px 16px;">'
@@ -2178,7 +2183,7 @@ function buildRegistrationPdf_(meta, f, guests) {
     f = f || {}; guests = guests || [];
     var booker = f.booker || {}, contact = f.contact || {};
     var ci = meta.checkin || '', co = meta.checkout || '';
-    var cap = meta.maxCapacity || meta.capacity || meta.reservedGuests || guests.length;
+    var cap = capacidadLinea_(meta, guests);
     function row(l, v) {
       return '<tr><td style="padding:9px 0;border-bottom:1px solid #EFEDEA;font-size:9px;letter-spacing:1.5px;color:#938B8A;text-transform:uppercase;">' + esc_(l) + '</td>'
         + '<td align="right" style="padding:9px 0;border-bottom:1px solid #EFEDEA;font-size:12.5px;color:#3E3F3F;">' + esc_(v) + '</td></tr>';
@@ -2190,7 +2195,7 @@ function buildRegistrationPdf_(meta, f, guests) {
     var booking = eyebrow('Reserva') + '<table width="100%" cellpadding="0" cellspacing="0">'
       + row('Código', meta.code || '') + row('Check-in', ci ? ci + ' · 3:00 PM' : '')
       + row('Check-out', co ? co + ' · 11:00 AM' : '') + row('Noches', String(nights_(ci, co) || ''))
-      + row('Capacidad', 'hasta ' + cap) + row('Huéspedes registrados', String(guests.length)) + '</table>';
+      + row(cap[0], cap[1]) + row('Huéspedes registrados', String(guests.length)) + '</table>';
     var who = eyebrow('Reservó') + '<div style="font-size:12.5px;color:#3E3F3F;">'
       + (booker.type === 'third' ? 'Reservado por un tercero / encargado' : 'Reservado por el propio huésped') + '</div>';
     if (booker.type === 'third' && booker.doc) {
@@ -4141,6 +4146,7 @@ function metaForCode_(code) {
       if (normCode_(fr[i][1]) === n) { meta = { code: fr[i][1], propertyName: fr[i][2], apartment: fr[i][3], checkin: fr[i][4], checkout: fr[i][5] }; break; }
     }
   }
+  try { var enHoja = findInReservasSheet_(code); if (enHoja) { meta.maxCapacity = enHoja.maxCapacity; meta.cupo = enHoja.cupo; } } catch (e) {}
   return meta;
 }
 /* Reenvía el formulario (PDF) de una reserva por el canal indicado

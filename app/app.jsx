@@ -491,7 +491,7 @@ function App() {
     // 2) send to backend (Sheets + Drive) — non-blocking; demo works offline
     try {
       Backend.submitForm(
-        { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout, maxCapacity: cupoDe(res) },
+        { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout, maxCapacity: res.maxCapacity, cupo: res.cupo },
         { booker: records[res.id].booker, guests, contact: form.contact, count: cuantos, acceptedRulesAt: completedAt, startedAt, completedBy }
       ).catch(() => {});
     } catch (e) { /* offline / no endpoint */ }

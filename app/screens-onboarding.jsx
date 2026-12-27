@@ -418,7 +418,7 @@ function cupoDe(res) { const r = res || {}; return Number(r.cupo) || Number(r.ma
 function cuentaHuespedes(form, res) {
   const f = form || {}, r = res || {};
   const n = (f.countElegido && f.count) || r.reservedGuests || f.count || 1;
-  return r.cupo || r.maxCapacity ? Math.min(n, cupoDe(r)) : n;
+  return r.cupo ? Math.min(n, cupoDe(r)) : n;   // sin cupo del servidor no se recorta a nadie
 }
 /* Un borrador de antes no dice si el número lo eligió el huésped: cuenta como elegido solo si ya llenó a todos. */
 function countElegidoDe(f, res) {

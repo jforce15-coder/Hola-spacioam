@@ -491,7 +491,7 @@ function App() {
     // 2) send to backend (Sheets + Drive) — non-blocking; demo works offline
     try {
       Backend.submitForm(
-        { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout, maxCapacity: res.maxCapacity },
+        { code: res.code, propertyName: res.propertyName, apartment: res.apartment, checkin: res.checkin, checkout: res.checkout, maxCapacity: cupoDe(res) },
         { booker: records[res.id].booker, guests, contact: form.contact, count: cuantos, acceptedRulesAt: completedAt, startedAt, completedBy }
       ).catch(() => {});
     } catch (e) { /* offline / no endpoint */ }
@@ -598,7 +598,7 @@ function App() {
         <AccountNudge t={t} onOpen={() => { setAcctNudge(false); setAcctOpen(true); }} onDismiss={dismissAcct} />
       )}
       {acctOpen && res && (
-        <AccountModal t={t} emails={inviteEmail ? [inviteEmail] : acctEmails()} maxShare={res.maxCapacity} invited={!!inviteEmail}
+        <AccountModal t={t} emails={inviteEmail ? [inviteEmail] : acctEmails()} maxShare={cupoDe(res)} invited={!!inviteEmail}
           onClose={dismissAcct} onCreated={createAccount} />
       )}
     </div>

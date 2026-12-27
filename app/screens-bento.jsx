@@ -56,8 +56,8 @@ function StaySwitcher({ t, res, siblings, onSwitch }) {
               <button key={r.id} onClick={() => { onSwitch(r); setOpen(false); }} className="sp-row"
                 style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", cursor: "pointer",
                   background: active ? C.beige : "transparent", border: "none", borderRadius: 12, padding: "10px 12px" }}>
-                <span className="sp-imgwrap" style={{ width: 46, height: 46, borderRadius: 10, overflow: "hidden", flexShrink: 0 }}>
-                  <img src={resPhoto(r)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <span className="sp-imgwrap" style={{ position: "relative", width: 46, height: 46, borderRadius: 10, overflow: "hidden", flexShrink: 0 }}>
+                  <Foto src={resPhoto(r)} />
                 </span>
                 <span style={{ minWidth: 0, flex: 1 }}>
                   <span style={{ display: "block", fontFamily: C.serif, fontSize: 17, color: C.negro, lineHeight: 1.1 }}>{resName(r)}</span>
@@ -178,7 +178,7 @@ function BentoTile({ tile, t, res, nights, idx, onOpen, pulse }) {
         boxShadow: "0 4px 16px rgba(62,63,63,.05)", minHeight: 0 }}>
       {isPhoto && (
         <>
-          <img src={img} alt="" className="sp-img" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 0 }} />
+          <Foto src={img} className="sp-img" style={{ position: "absolute", inset: 0, zIndex: 0 }} />
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(62,63,63,.66), rgba(62,63,63,.05) 62%)", zIndex: 1 }} />
         </>
       )}
@@ -1094,7 +1094,7 @@ function ActivitiesContent({ t, res }) {
           return (
             <div key={i} style={{ borderRadius: 18, overflow: "hidden", border: `1px solid ${C.grisCalido}`, background: C.white }}>
               <div style={{ position: "relative", height: 150, overflow: "hidden" }}>
-                <img src={pics[i % pics.length]} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <Foto src={pics[i % pics.length]} />
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(62,63,63,.42), transparent 55%)" }} />
                 <div style={{ position: "absolute", left: 16, right: 16, bottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
                   <Sparkle size={12} color={C.white} />

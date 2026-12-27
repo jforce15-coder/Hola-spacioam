@@ -1,5 +1,5 @@
-/* Prueba con dobles: la sesión le pregunta al login sin llave de reserva escrita (Decisión 169 del Hub,
-   docs/decisiones/169-verify-sin-llave.md). Carga apps-script/sesion.js y revisa:
+/* Prueba con dobles: la sesión le pregunta al login sin llave de reserva escrita (Decisión 221 del Hub,
+   docs/decisiones/221-verify-sin-llave.md). Carga apps-script/sesion.js y revisa:
    1. verify va sin llave: ni escrita en el código ni la de la propiedad LOGIN_TOKEN.
    2. El login dice que sí → entra con el perfil del login; dice «suspended» → no entra.
    3. El login todavía pide la llave («token») → no deja a nadie afuera: la firma local (LOGIN_SECRETO) decide, y una firma

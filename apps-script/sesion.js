@@ -36,7 +36,7 @@ function sesionDe_(body) {
     if (propia) { cache.put(k, JSON.stringify(propia), 3600); return propia; }
     var j = null, porque = '';
     /* verify no lleva llave: el login la decide solo por la sesión firmada. Así no queda ninguna llave de reserva escrita
-       aquí ni una propiedad LOGIN_TOKEN que se pueda quedar vieja. Decisión 169 del Hub (docs/decisiones/169-verify-sin-llave.md) */
+       aquí ni una propiedad LOGIN_TOKEN que se pueda quedar vieja. Decisión 221 del Hub (docs/decisiones/221-verify-sin-llave.md) */
     /* Sin cupo de Google (UrlFetch) no se insiste: 30 min directo a la firma local, sin esperar ni gastar intentos. */
     var sinCupo = !!cache.get('ses_sin_cupo'); if (sinCupo) porque = 'sin cupo de Google';
     for (var intento = 0; !sinCupo && intento < 2 && !(j && (j.ok || SES_DEFINITIVOS_[j.error])); intento++) {

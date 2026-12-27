@@ -25,7 +25,7 @@ function LangScreen({ onPick }) {
       <div className="reveal" style={{ animationDelay: ".16s", position: "relative", zIndex: 2, margin: "34px clamp(18px,5vw,26px) 0" }}>
         <div className="sp-imgwrap" style={{ position: "relative", height: "clamp(208px,30vh,262px)", borderRadius: "24px 24px 0 0",
           overflow: "hidden", boxShadow: "0 6px 22px rgba(62,63,63,.08)" }}>
-          <img src={IMG.weave} alt="" className="sp-img" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <Foto src={IMG.weave} className="sp-img" />
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(62,63,63,.18), transparent 44%)" }} />
         </div>
         <div style={{ position: "relative", zIndex: 3, background: C.white, padding: "22px 24px 10px", borderRadius: "0 0 24px 24px",
@@ -60,18 +60,24 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
   // ya no hay más niveles de búsqueda, cuando algo falló (timeout / sin red) o
   // tras dos intentos sin éxito.
   const canReport = !stage || timedOut || offline || fails >= 2;
-  const [report, setReport] = useStateO(""); // "" | sending | sent
-  const notifyHost = () => {
+  const [report, setReport] = useStateO(""); // "" | sending | sent | failed
+  // «Enviado» solo si el servidor lo tomó: con local: true el aviso quedó en este teléfono y nadie del equipo lo ve.
+  // Se intenta dos veces y, si no sale, se le dice al huésped por dónde escribirnos.
+  const notifyHost = async () => {
     setReport("sending");
-    Backend.reportProblem({ code, stage: tried || stage || "deep" })
-      .then(() => setReport("sent")).catch(() => setReport("sent"));
+    for (let i = 0; i < 2; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 1500));
+      const r = await Backend.reportProblem({ code, stage: tried || stage || "deep" }).catch(() => null);
+      if (r && r.ok && !r.local) { setReport("sent"); return; }
+    }
+    setReport("failed");
   };
   const pct = running ? Math.min(96, Math.round((elapsed / eta) * 100)) : 0;
   const left = Math.max(0, eta - elapsed);
-  const heading = report === "sent" ? t.seekReportTitle
+  const heading = report === "sent" ? t.seekReportTitle : report === "failed" ? t.seekFailTitle
     : running ? t.seekRunningTitle : offline ? t.seekOfflineTitle : timedOut ? t.seekSlowTitle
     : stage === "deep" ? t.seekWiderTitle : stage === "quick" ? t.seekTitle : t.seekNoneTitle;
-  const bodyCopy = report === "sent" ? t.seekReportBody
+  const bodyCopy = report === "sent" ? t.seekReportBody : report === "failed" ? t.seekFailBody
     : running ? t.seekRunningBody : offline ? t.seekOfflineBody : timedOut ? t.seekSlowBody
     : stage === "deep" ? t.seekWiderBody : stage === "quick" ? t.seekBody : t.seekNoneBody;
   return (
@@ -81,15 +87,15 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
         borderRadius: 24, border: `1px solid ${C.grisCalido}`, boxShadow: "0 28px 80px rgba(62,63,63,.14)", padding: "30px 26px 26px" }}>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}>
           <span style={{ width: 44, height: 44, borderRadius: 13, background: "rgba(233,130,106,.12)", display: "grid", placeItems: "center" }}>
-            <Icon name={report === "sent" ? "check" : running ? "refresh" : "search"} size={19} color={C.peach} />
+            <Icon name={report === "sent" ? "check" : report === "failed" ? "mail" : running ? "refresh" : "search"} size={19} color={C.peach} />
           </span>
         </div>
         <h2 style={{ fontFamily: C.serif, fontSize: 24, lineHeight: 1.22, color: C.negro, margin: "0 0 10px", textAlign: "center", textWrap: "balance" }}>{heading}</h2>
-        <p style={{ fontFamily: C.sans, fontSize: 12.5, lineHeight: 1.75, color: C.tierra, margin: 0, textAlign: "center",
+        <p aria-live="polite" style={{ fontFamily: C.sans, fontSize: 12.5, lineHeight: 1.75, color: C.tierra, margin: 0, textAlign: "center",
           letterSpacing: "0.02em", textWrap: "pretty" }}>{bodyCopy}</p>
         <div style={{ margin: "18px 0 0", padding: "12px 14px", background: C.alabaster, borderRadius: 12,
           border: `1px solid ${C.beige}`, textAlign: "center" }}>
-          <div style={{ fontFamily: C.sans, fontSize: 9.5, letterSpacing: "0.24em", textTransform: "uppercase", color: C.taupe, fontWeight: 500 }}>{report === "sent" ? t.seekReportRef : t.seekCodeLabel}</div>
+          <div style={{ fontFamily: C.sans, fontSize: 9.5, letterSpacing: "0.24em", textTransform: "uppercase", color: C.taupe, fontWeight: 500 }}>{report === "sent" || report === "failed" ? t.seekReportRef : t.seekCodeLabel}</div>
           <div style={{ fontFamily: C.sans, fontSize: 17, letterSpacing: "0.16em", color: C.negro, fontWeight: 500, marginTop: 4 }}>{code}</div>
         </div>
         {report === "sent" ? (
@@ -98,6 +104,16 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
               <Icon name="refresh" size={16} color={C.alabaster} /> {t.seekTryAgainLater}
             </Btn>
             <button onClick={onClose} className="sp-row" style={{ background: "transparent", border: "none", padding: "10px 4px",
+              fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.06em", color: C.tierra, cursor: "pointer" }}>
+              {t.seekClose}
+            </button>
+          </div>
+        ) : report === "failed" ? (
+          <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+            <Btn full onClick={notifyHost}>
+              <Icon name="refresh" size={16} color={C.alabaster} /> {t.seekFailRetry}
+            </Btn>
+            <button onClick={onClose} className="sp-row" style={{ background: "transparent", border: "none", padding: "10px 4px", minHeight: 44,
               fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.06em", color: C.tierra, cursor: "pointer" }}>
               {t.seekClose}
             </button>
@@ -394,16 +410,29 @@ function BookerScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
 }
 
 /* ---------- DOCUMENTS FIRST (count + each guest's ID via AI read) ---------- */
+/* Cuántos huéspedes se registran: el número de la reserva, hasta que el huésped toca otro (countElegido). Antes el
+   formulario guardaba el número al abrir y, si la reserva cambiaba de 2 a 1, seguía pidiendo el documento de un segundo. */
+function cuentaHuespedes(form, res) {
+  const f = form || {}, r = res || {};
+  return (f.countElegido && f.count) || r.reservedGuests || f.count || 1;
+}
+/* Un borrador de antes no dice si el número lo eligió el huésped: cuenta como elegido solo si ya llenó a todos. */
+function countElegidoDe(f, res) {
+  if (!f) return false;
+  if (f.countElegido !== undefined) return !!f.countElegido;
+  const n = f.count || 0;
+  return n > 0 && n !== (res && res.reservedGuests) && (f.docs || []).slice(0, n).filter((d) => d && (d.name || "").trim()).length >= n;
+}
 function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
   const max = res.maxCapacity;
-  const count = form.count || res.reservedGuests || 1;
+  const count = cuentaHuespedes(form, res);
   const [err, setErr] = useStateO("");
   const errRef = useRefO(null);
   const setCount = (n) => {
     setForm((prev) => {
       const docs = [...(prev.docs || [])];
       while (docs.length < n) docs.push({});
-      return { ...prev, count: n, docs };
+      return { ...prev, count: n, countElegido: true, docs };
     });
   };
   const updateDoc = (i, patch) => {
@@ -416,7 +445,7 @@ function DocsScreen({ t, res, form, setForm, onBack, onNext, onSwitchLang }) {
   const docs = form.docs || [];
   const largeCap = res.maxCapacity > 8;
   const drivers = Math.min(Math.max(1, form.drivers || 1), count);
-  const setDrivers = (n) => setForm((prev) => ({ ...prev, drivers: Math.min(Math.max(1, n), prev.count || count) }));
+  const setDrivers = (n) => setForm((prev) => ({ ...prev, drivers: Math.min(Math.max(1, n), count) }));
   const mismatch = count !== res.reservedGuests;
   const docOk = (d) => d && d.file && !d.reading && (!d.error || d.manual) && (d.name || "").trim();
   const nameOk = (d) => d && (d.name || "").trim();

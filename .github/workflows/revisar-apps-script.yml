@@ -19,6 +19,7 @@ on:
       - ".github/ficha-propiedad.js"
       - ".github/facturas-fel.js"
       - ".github/hoja-segura.js"
+      - ".github/documento-huesped.js"
       - "app/**"
       - "build/**"
       - "index.html"
@@ -68,8 +69,12 @@ jobs:
         run: node .github/hoja-segura.js apps-script
 
       - name: La sesión le pregunta al login sin llave de reserva escrita, y nadie queda afuera (dobles, sin internet)
-        # 23-dic-2026: Decisión 169 del Hub (docs/decisiones/169-verify-sin-llave.md).
+        # 23-dic-2026: Decisión 221 del Hub (docs/decisiones/221-verify-sin-llave.md).
         run: node .github/sesion-sin-llave.js apps-script
+
+      - name: Ningún huésped trabado por la foto de su documento (dobles, sin internet)
+        # 26-dic-2026: un huésped pasó casi una hora con una foto nítida; todo fallo del lector decía «no se lee».
+        run: node .github/documento-huesped.js apps-script
 
       - name: JSON y .clasp.json
         run: |

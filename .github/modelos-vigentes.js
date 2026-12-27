@@ -20,7 +20,7 @@ const ctx = { console, JSON, String, Object, Array, Number,
     const vivo = !VIEJOS.test(m);
     return { getResponseCode: () => vivo ? 200 : 404, getContentText: () => JSON.stringify(vivo ? { content: [{ type: 'text', text: '{"full_name":"Ana Prueba","id_number":"1"}' }] } : { type: 'error', error: { type: 'not_found_error', message: 'model: ' + m } }) }; } };
 vm.createContext(ctx);
-vm.runInContext([varDe('HOLA_MODELOS_VIGENTES_'), varDe('HOLA_MODELO_AVANZADO_'), sacar('holaModelos_'), sacar('shortMsg_'), sacar('anthropicVision_'), sacar('readDocument_')].join('\n'), ctx);
+vm.runInContext([varDe('HOLA_MODELOS_VIGENTES_'), varDe('HOLA_MODELO_AVANZADO_'), sacar('holaModelos_'), sacar('shortMsg_'), sacar('iaSinPensar_'), sacar('anthropicVision_'), sacar('readDocument_')].join('\n'), ctx);
 const V = vm.runInContext('HOLA_MODELOS_VIGENTES_', ctx);
 ok(V.length >= 2 && V.every(m => !VIEJOS.test(m)), 'los modelos vigentes no son de los retirados');
 const viejo = { AI_MODEL_PRIMARY: 'claude-3-5-haiku-latest', AI_MODEL_FALLBACK: 'claude-sonnet-4-5' };

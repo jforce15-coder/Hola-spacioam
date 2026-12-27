@@ -34,6 +34,26 @@ const IMG = {
   morning:  "assets/photos/morning.jpeg",
 };
 
+/* FOTO INSTANTÁNEA (Hub, ds/velocidad.md, regla 3 · dic-2026): de cada foto de marca hay una previa de 20 px (~150 bytes) que
+   viaja con el código y una copia rápida en assets/photos/rapidas (webp de 960 px, 6 veces más liviana). <Foto> (primitives.jsx)
+   pinta la previa borrosa con el texto y la rápida aparece encima; si la rápida falla, se usa la original.
+   Foto nueva en IMG: corre «python3 tools/fotos-rapidas.py» y pega aquí la línea que imprime (.github/fotos-instante.js avisa). */
+const FOTO_PREVIA = {
+  "antigua": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4IIoAAAAQBACdASoUAA0APu1iqU2ppaQiMAgBMB2JYgCdMoACbmwW/NYBL9BJcAD+rMj7gVNaQOsj3ltxSaS7CRDJupxDSfo22WednEMoJTiQ6hUc/9SJvu03opWKrlk32RTR4QA6pPAdOgWPpxaZXCn3iJJVEObLodhxv+9SkS1HhlfnzOKcCndPgZXCAAA=",
+  "bedroom": "data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAACQAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JQBOgAwrpY0m/3KXAAP7qwi5/5kYXVG1q0g5/0ybuJkf8q0prhoJzNsZK+mnWezD47GqHtYlwLm73RtLIhYp+6X2vCPvrmqlFRzJfnfrugywXynBvjAAA",
+  "kitchen": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAADQAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JZACdABh39+Qs8kmTfAAA/sccmDwhomKzzg2NarzaGOCyHFPHVH57EDHi+dDsO3qzBwE3TuPfrvlnXHHA+rVMhljWTHeC82R9+HlhNpJmxvGSB5y4JTPk8b7dmMqkpoT26IV9a3W5XGdjYGkPYAAA",
+  "living": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAAAwBACdASoUAA0APu1iqU2ppaOiMAgBMB2JYgCdMoRwABy3YVsuzFhVo4AA4cDOZkk7UuZGPxGs6n2fqZEV+R+HZpx+7Gd2gdQQOwsAaQ9tpuFxgnLRHSniC+xuE9PH+DWn2Sy8t37386EaXuy4vlLcCwx5qvaAAAA=",
+  "morning": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAADwAwCdASoUAA0APu1iqk2ppaQiMAgBMB2JYgCdMoAC8M6tj2/sH6XgAPwrFI29KtyLw/dksk6OObSHzV8oOe+rBPi/I0SX+qsDpQjhL3vl+2cMhU1BDU2Jb1dvR+S+nHRFnkpVYsmVpBPpweHgDWlc/YFqSJ7qxQAAAA==",
+  "nook": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAADwAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JQBWF4AA5QdyffRuXGpeAAP7wFmAnuUF5gmjfoPMtgC45et8QXIBt1HqIkBYJqtKXCEFAAS98gPDMxLKuB5Jf6Y33DKdoxW+JwB6Kkskx9cEBSvGfMY3yQNeqDEEAAAA=",
+  "rooftop": "data:image/webp;base64,UklGRpIAAABXRUJQVlA4IIYAAADwAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JYgCdMoR3ACGnD/RDZdlgAP6bGPEzACl3hvvulfpLxcvL0A65kDmV7H+iNsGQ1ScZc4NIlHLZoQnqEvPcKfhbgpH6k7Y4pW9VfUIzEDM+p+0umJ5o9X4ESO8c/dYWnIEkRc6qOrwtRHWvUeIAAA==",
+  "selfcare": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAADwAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JQBOmUI4AAyEG8TfCTNroAPz6AVjwZQRhm4nVw3guAeouiExNbeEJEI5hrfJmHyeGeJIZ7aBakUeE8TPeyxycmjfr3t8+q6GTdjHq6zYYx+I083xOHpa2AAA=",
+  "welcome-table": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAAAQBACdASoNABQAPu1iqU2ppaQiMAgBMB2JYgCdMoRwAB6DSCikr4u8IAD+6sPFe4563iqluWOxQBz/I32t5DO7vbNABg9E4sCCZoUwwbGp9LvB/pJZ4wnqt1n+Kh9eJei4IDPjE7oA5hd6bHX8XOhnY4LhK3mtXAAAAA==",
+  "welcome-weave": "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAACQAwCdASoUAA0APu1iqU2ppaOiMAgBMB2JZgCdABRdSg5nm9FQAP5as3lmVVCsKb2RVEyDEuZVaVweMjB/o+gbLoJNARJ67cAELiZfrgebuJwj9Y53Y9gp5ETKKfMGj9T/hrIRYTX80GtSBErUY3Sca62Egg9ENIAAAA==",
+};
+const FOTO_RUTA = /^assets\/photos\/([a-z-]+)\.jpeg$/;
+function fotoPrevia(src) { const m = FOTO_RUTA.exec(src || ""); return (m && FOTO_PREVIA[m[1]]) || ""; }
+function fotoRapida(src) { const m = FOTO_RUTA.exec(src || ""); return m && FOTO_PREVIA[m[1]] ? "assets/photos/rapidas/" + m[1] + "-960.webp" : src; }
+
 /* Hero photo per stay. Priority:
    1) admin-set high-res photo URL for the property (Propiedades tab) — used
       directly as <img src>, no re-encode, so it stays full resolution.
@@ -132,6 +152,9 @@ const T = {
     seekReportTitle: "Aviso enviado",
     seekReportBody: "Ya notificamos al equipo con tu código de referencia. Estamos revisándolo y te contactaremos en breve. Puedes volver a intentar en unos minutos.",
     seekReportSending: "Enviando aviso…",
+    seekFailTitle: "El aviso no salió",
+    seekFailBody: "No pudimos avisarle al equipo. Escríbenos por el chat de tu reserva y mándanos este código; por ahí te ayudamos.",
+    seekFailRetry: "Enviar otra vez",
     seekReportRef: "Referencia",
     seekTryAgainLater: "Intentar de nuevo",
     linkExpired: "Ese enlace ya venció. Escribe tu código de reserva para entrar.",
@@ -154,9 +177,11 @@ const T = {
     alertGoTo: "Ver",
     alertAllClear: "Todo al día",
     segIncTitle: "Problemas por resolver",
-    segIncNote: "Huéspedes que no encontraron su reserva y notificaron el problema. Si al actualizar la reserva aparece con ese mismo código, la alerta se cierra sola.",
+    segIncNote: "Huéspedes que no encontraron su reserva, o que fallaron 2 veces con la foto de su documento. La alerta se cierra sola si la reserva aparece o si el huésped termina su registro.",
     segIncEmpty: "Sin problemas pendientes.",
     segIncCode: "Código que ingresó el huésped",
+    segIncDoc: "Documento sin leer · reserva",
+    segIncMotivo: { invalid: "La foto no se pudo leer", notId: "La foto no parecía un documento", servicio: "El lector de documentos falló", tope: "Se llegó al tope de lecturas de esta hora", red: "Se cortó la conexión" },
     segIncLink: "Vincular a una reserva",
     segIncLinkHint: "Elige la reserva real. La alerta se archiva y el error queda registrado para análisis.",
     segIncLinkCta: "Vincular",
@@ -215,8 +240,11 @@ const T = {
     takePhoto: "Tomar foto", chooseFile: "Subir archivo",
     docsAllGuestsWarn: "Sube el documento de cada persona que se hospedará. Administración puede restringir el ingreso de personas no registradas y aplicar multas por su acceso.",
     autoFilled: "Datos leídos del documento", confirmData: "Confirma que coincidan con el documento.",
-    docInvalid: "Aún no logramos leer el documento. Toca «Intentar de nuevo» y lo leemos con más detalle; no hace falta otra foto.",
-    docInvalid2: "Seguimos sin poder leerlo con claridad. Toma otra foto: acerca la cámara al documento, evita sombras y que se vean bien el nombre y el número. O escribe los datos tú mismo.",
+    docInvalid: "No logramos leer el documento en esta foto. Puedes seguir con ella: escribe tú el nombre y el número.",
+    docServicio: "Nuestro lector de documentos no está respondiendo; no es tu foto. Sigue con ella y escribe tú el nombre y el número.",
+    docTope: "Por ahora no podemos leer más fotos automáticamente; no es tu foto. Sigue con ella y escribe tú el nombre y el número.",
+    docRed: "Se cortó la conexión mientras leíamos tu foto. Sigue con ella y escribe tú el nombre y el número, o intenta de nuevo con mejor señal.",
+    docInvalid2: "Seguimos sin poder leerlo. Sigue con esta foto y escribe tú el nombre y el número, o toma otra más de cerca y sin sombras.",
     docRetake: "Tomar otra foto", readingDeep: "Leyendo con más detalle…",
     docTips: "Buena luz · sin reflejos · documento completo dentro del recuadro",
     docManualLabel: "Escribe los datos del documento",
@@ -486,6 +514,9 @@ const T = {
     seekReportTitle: "Notice sent",
     seekReportBody: "We've notified the team with your reference code. We're looking into it and will be in touch shortly. You can try again in a few minutes.",
     seekReportSending: "Sending notice…",
+    seekFailTitle: "The notice wasn't sent",
+    seekFailBody: "We couldn't reach the team. Message us in your reservation chat and send us this code; we'll help you there.",
+    seekFailRetry: "Send again",
     seekReportRef: "Reference",
     seekTryAgainLater: "Try again",
     linkExpired: "That link has expired. Enter your reservation code to continue.",
@@ -508,9 +539,11 @@ const T = {
     alertGoTo: "View",
     alertAllClear: "All up to date",
     segIncTitle: "Problems to resolve",
-    segIncNote: "Guests who couldn't find their reservation and reported it. If a refresh brings up that same code, the alert closes itself.",
+    segIncNote: "Guests who couldn't find their reservation, or whose ID photo failed twice. The alert closes itself if the reservation shows up or the guest finishes registering.",
     segIncEmpty: "No pending problems.",
     segIncCode: "Code the guest entered",
+    segIncDoc: "Document not read · reservation",
+    segIncMotivo: { invalid: "The photo couldn't be read", notId: "The photo didn't look like an ID", servicio: "The document reader failed", tope: "This hour's reading limit was reached", red: "The connection dropped" },
     segIncLink: "Link to a reservation",
     segIncLinkHint: "Pick the real reservation. The alert is archived and the error logged for analysis.",
     segIncLinkCta: "Link",
@@ -566,8 +599,11 @@ const T = {
     takePhoto: "Take photo", chooseFile: "Upload file",
     docsAllGuestsWarn: "Upload the ID of every person who will stay. Management may deny entry to unregistered people and apply fines for their access.",
     autoFilled: "Read from document", confirmData: "Confirm they match the document.",
-    docInvalid: "We couldn't read the document yet. Tap «Try again» and we'll read it in more detail; no new photo needed.",
-    docInvalid2: "Still can't read it clearly. Take another photo: move the camera closer, avoid shadows, and make sure the name and number are visible. Or type the details yourself.",
+    docInvalid: "We couldn't read the document in this photo. You can continue with it: type the name and number yourself.",
+    docServicio: "Our document reader isn't responding; it's not your photo. Continue with it and type the name and number yourself.",
+    docTope: "We can't read more photos automatically right now; it's not your photo. Continue with it and type the name and number yourself.",
+    docRed: "The connection dropped while we were reading your photo. Continue with it and type the name and number yourself, or try again with a better signal.",
+    docInvalid2: "We still can't read it. Continue with this photo and type the name and number yourself, or take a closer one without shadows.",
     docRetake: "Take another photo", readingDeep: "Reading in more detail…",
     docTips: "Good light · no glare · whole document inside the frame",
     docManualLabel: "Type the document details",
@@ -2348,7 +2384,7 @@ Gracias por elegir Spacio AM, donde cada detalle tiene intención.
 ────────────────────────`;
 
 Object.assign(window, { ltDemo,
-  C, IMG, ADMIN_SETTINGS, money, DIAL_CODES, DIAL_CODES_SORTED, parsePhone,
+  C, IMG, fotoPrevia, fotoRapida, ADMIN_SETTINGS, money, DIAL_CODES, DIAL_CODES_SORTED, parsePhone,
   resPhoto, resName, resListingPhoto, titleCaseName,
   T, RESERVATIONS, groupReservations, findReservation, normCode, nightsBetween,
   RULES, FINES, RULES_FULL_TEXT,

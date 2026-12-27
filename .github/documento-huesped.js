@@ -6,6 +6,7 @@
    3. salida: desde el primer fallo, el botón principal es seguir con esa foto y escribir los datos, en los dos idiomas;
    4. equipo: al segundo fallo se anota una incidencia (una sola por reserva) y se cierra al terminar el registro;
    5. huéspedes: el número sale de la reserva hasta que el huésped toca otro.
+   6. aviso: «enviado» solo si el servidor lo tomó.
    node .github/documento-huesped.js apps-script */
 process.env.SOLO_CARGAR = '1';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -118,6 +119,15 @@ const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docI
   reset(); pasos.length = 0; for (let i = 0; i < 25; i++) ctx.reportProblem_({ code: 'PERDIDO' + i, stage: 'quick' });
   ok(filas().length === 25 && pasos.filter((p) => /^correo/.test(p)).length === 10, 'reserva no encontrada: pasado el tope por hora, guarda sin mandar correo');
   inc(); ok(pasos.filter((p) => /^correo/.test(p)).length === 11, 'ese tope no calla el aviso de un documento');
+  Object.keys(guardado).forEach((k) => delete guardado[k]);
+  const cartas = []; ctx.sendMail_ = (a, asunto, cuerpo, html) => { cartas.push(html); return true; }; let esperas = 0;
+  const candado = ctx.LockService; ctx.LockService = { getScriptLock: () => { const l = candado.getScriptLock(); return Object.assign({}, l, { waitLock() { esperas++; } }); } };
+  reset(); const res = []; for (let i = 0; i < 40; i++) res.push(ctx.reportProblem_({ code: 'PERDIDO' + i, stage: 'quick' }));
+  ok(filas().length === 30 && res.filter((x) => x.ok).length === 30 && res[30].error === 'tope', 'reserva no encontrada: también las filas tienen tope por hora, y pasado el tope no dice que guardó');
+  ok(esperas === 30, 'el tope se revisa antes de tomar el candado');
+  ok(cartas.length === 10 && cartas.map((h) => /hay más en Seguimiento/.test(h)).join() === Array(9).fill(false).concat(true).join(), 'solo el último correo de la hora dice que hay más en Seguimiento');
+  ok(inc().ok && filas().length === 31, 'el tope de filas no calla el aviso de un documento');
+  ctx.LockService = candado; Object.keys(guardado).forEach((k) => delete guardado[k]);
   reset(); ok(!ctx.reportProblem_({ code: 'A'.repeat(41), stage: 'quick' }).ok && !filas().length && ctx.reportProblem_({ code: 'A'.repeat(40), stage: 'quick' }).ok, 'un código demasiado largo no entra');
 
   /* ── 5 · cuántos huéspedes ── */
@@ -127,5 +137,16 @@ const D = lee('data.jsx'), T = ['es', 'en'].map((_, k) => { const t = {}; ['docI
   ok(c({ count: 2, countElegido: true }, { reservedGuests: 1 }) === 2, 'si el huésped eligió 2, se respeta');
   ok(c({ count: 1 }, { reservedGuests: 3 }) === 3 && c({}, {}) === 1, 'sin elegir, manda la reserva');
   ok(!e({ count: 2, docs: [{ name: 'Ana' }, {}] }, { reservedGuests: 1 }) && e({ count: 2, docs: [{ name: 'Ana' }, { name: 'Luis' }] }, { reservedGuests: 1 }), 'un borrador de antes conserva el número solo si ya llenó a todos');
+
+  /* ── 6 · «Notificar al equipo» dice la verdad ── */
+  const avisa = async (respuestas) => { const estados = []; let n = 0;
+    await vm.runInContext('(async (Backend, setReport, code, tried, stage, setTimeout) => { ' + /const notifyHost = [\s\S]*?\n  \};/.exec(O)[0] + ' await notifyHost(); await null; await null; await null; })', tel)(
+      { reportProblem: async () => { const x = respuestas[n++]; if (x instanceof Error) throw x; return x; } }, (e) => estados.push(e), 'PERDIDO1', '', 'quick', (f) => f());
+    return estados.join() + ' ' + n; };
+  const LOCAL = { ok: true, local: true };
+  ok(await avisa([{ ok: true }]) === 'sending,sent 1', 'si el servidor lo tomó, dice enviado');
+  ok(await avisa([LOCAL, { ok: true }]) === 'sending,sent 2', 'si quedó solo en el teléfono, reintenta una vez');
+  ok(await avisa([LOCAL, LOCAL]) === 'sending,failed 2' && await avisa([new Error('x'), new Error('x')]) === 'sending,failed 2', 'si no sale, nunca dice enviado');
+  ok([/chat de tu reserva/, /reservation chat/].every((x) => x.test(D)), 'y le dice que nos escriba por el chat de su reserva, en los dos idiomas');
   process.exit(fallo);
 })().catch((err) => { console.log('::error::' + err.stack); process.exit(1); });

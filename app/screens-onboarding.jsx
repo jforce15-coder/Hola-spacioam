@@ -60,18 +60,24 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
   // ya no hay más niveles de búsqueda, cuando algo falló (timeout / sin red) o
   // tras dos intentos sin éxito.
   const canReport = !stage || timedOut || offline || fails >= 2;
-  const [report, setReport] = useStateO(""); // "" | sending | sent
-  const notifyHost = () => {
+  const [report, setReport] = useStateO(""); // "" | sending | sent | failed
+  // «Enviado» solo si el servidor lo tomó: con local: true el aviso quedó en este teléfono y nadie del equipo lo ve.
+  // Se intenta dos veces y, si no sale, se le dice al huésped por dónde escribirnos.
+  const notifyHost = async () => {
     setReport("sending");
-    Backend.reportProblem({ code, stage: tried || stage || "deep" })
-      .then(() => setReport("sent")).catch(() => setReport("sent"));
+    for (let i = 0; i < 2; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 1500));
+      const r = await Backend.reportProblem({ code, stage: tried || stage || "deep" }).catch(() => null);
+      if (r && r.ok && !r.local) { setReport("sent"); return; }
+    }
+    setReport("failed");
   };
   const pct = running ? Math.min(96, Math.round((elapsed / eta) * 100)) : 0;
   const left = Math.max(0, eta - elapsed);
-  const heading = report === "sent" ? t.seekReportTitle
+  const heading = report === "sent" ? t.seekReportTitle : report === "failed" ? t.seekFailTitle
     : running ? t.seekRunningTitle : offline ? t.seekOfflineTitle : timedOut ? t.seekSlowTitle
     : stage === "deep" ? t.seekWiderTitle : stage === "quick" ? t.seekTitle : t.seekNoneTitle;
-  const bodyCopy = report === "sent" ? t.seekReportBody
+  const bodyCopy = report === "sent" ? t.seekReportBody : report === "failed" ? t.seekFailBody
     : running ? t.seekRunningBody : offline ? t.seekOfflineBody : timedOut ? t.seekSlowBody
     : stage === "deep" ? t.seekWiderBody : stage === "quick" ? t.seekBody : t.seekNoneBody;
   return (
@@ -81,15 +87,15 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
         borderRadius: 24, border: `1px solid ${C.grisCalido}`, boxShadow: "0 28px 80px rgba(62,63,63,.14)", padding: "30px 26px 26px" }}>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}>
           <span style={{ width: 44, height: 44, borderRadius: 13, background: "rgba(233,130,106,.12)", display: "grid", placeItems: "center" }}>
-            <Icon name={report === "sent" ? "check" : running ? "refresh" : "search"} size={19} color={C.peach} />
+            <Icon name={report === "sent" ? "check" : report === "failed" ? "mail" : running ? "refresh" : "search"} size={19} color={C.peach} />
           </span>
         </div>
         <h2 style={{ fontFamily: C.serif, fontSize: 24, lineHeight: 1.22, color: C.negro, margin: "0 0 10px", textAlign: "center", textWrap: "balance" }}>{heading}</h2>
-        <p style={{ fontFamily: C.sans, fontSize: 12.5, lineHeight: 1.75, color: C.tierra, margin: 0, textAlign: "center",
+        <p aria-live="polite" style={{ fontFamily: C.sans, fontSize: 12.5, lineHeight: 1.75, color: C.tierra, margin: 0, textAlign: "center",
           letterSpacing: "0.02em", textWrap: "pretty" }}>{bodyCopy}</p>
         <div style={{ margin: "18px 0 0", padding: "12px 14px", background: C.alabaster, borderRadius: 12,
           border: `1px solid ${C.beige}`, textAlign: "center" }}>
-          <div style={{ fontFamily: C.sans, fontSize: 9.5, letterSpacing: "0.24em", textTransform: "uppercase", color: C.taupe, fontWeight: 500 }}>{report === "sent" ? t.seekReportRef : t.seekCodeLabel}</div>
+          <div style={{ fontFamily: C.sans, fontSize: 9.5, letterSpacing: "0.24em", textTransform: "uppercase", color: C.taupe, fontWeight: 500 }}>{report === "sent" || report === "failed" ? t.seekReportRef : t.seekCodeLabel}</div>
           <div style={{ fontFamily: C.sans, fontSize: 17, letterSpacing: "0.16em", color: C.negro, fontWeight: 500, marginTop: 4 }}>{code}</div>
         </div>
         {report === "sent" ? (
@@ -98,6 +104,16 @@ function SeekReservationSheet({ t, seek, code, onRun, onClose }) {
               <Icon name="refresh" size={16} color={C.alabaster} /> {t.seekTryAgainLater}
             </Btn>
             <button onClick={onClose} className="sp-row" style={{ background: "transparent", border: "none", padding: "10px 4px",
+              fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.06em", color: C.tierra, cursor: "pointer" }}>
+              {t.seekClose}
+            </button>
+          </div>
+        ) : report === "failed" ? (
+          <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+            <Btn full onClick={notifyHost}>
+              <Icon name="refresh" size={16} color={C.alabaster} /> {t.seekFailRetry}
+            </Btn>
+            <button onClick={onClose} className="sp-row" style={{ background: "transparent", border: "none", padding: "10px 4px", minHeight: 44,
               fontFamily: C.sans, fontSize: 11.5, letterSpacing: "0.06em", color: C.tierra, cursor: "pointer" }}>
               {t.seekClose}
             </button>

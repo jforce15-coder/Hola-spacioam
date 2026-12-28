@@ -390,7 +390,7 @@ window.SPACIO_STD_SEED = [
   "match": [
    "z10brunelo1808"
   ],
-  "sig": "v1",
+  "sig": "v2",
   "std": {
    "es": {
     "arrivalIntro": "Tu espacio está en 2A Avenida 07-11, Edificio Brunelo, Zona 10, Ciudad de Guatemala, apartamento 1808.",
@@ -398,9 +398,10 @@ window.SPACIO_STD_SEED = [
      "Al llegar, estaciónate un momento frente al edificio y pasa a la recepción principal.",
      "Presenta la identificación de cada persona registrada en la reserva para validar tu acceso.",
      "Recoge las tarjetas de acceso en el buzón asignado.",
-     "Con las tarjetas, dirígete al parqueo y sube a tu apartamento; consérvalas durante toda tu estancia."
+     "Con las tarjetas, entra al parqueo, baja al sótano 2, 3 o 4 y estaciónate en cualquier espacio libre.",
+     "Sube a tu apartamento y conserva las tarjetas durante toda tu estancia."
     ],
-    "parking": "Tienes un espacio de parqueo en el segundo sótano; estaciónate donde veas un espacio con luz verde.",
+    "parking": "Tienes un espacio de parqueo incluido. Baja al sótano 2, 3 o 4 y estaciónate en cualquier espacio libre: están numerados, pero puedes usar el que quieras.",
     "wifiNote": "",
     "tip": "Al hacer check-out, deja las tarjetas en el locker."
    },
@@ -410,9 +411,10 @@ window.SPACIO_STD_SEED = [
      "On arrival, park briefly in front of the building and go to the main reception.",
      "Show the ID of everyone listed on the reservation so they can validate your access.",
      "Pick up the access cards from your assigned mailbox.",
-     "With the cards, head to the parking and go up to your apartment; keep them with you throughout your stay."
+     "With the cards, enter the parking, go down to basement 2, 3 or 4 and park in any open spot.",
+     "Go up to your apartment and keep the cards with you throughout your stay."
     ],
-    "parking": "You have one parking spot in the second basement; park wherever you see a space with a green light.",
+    "parking": "One parking space is included. Go down to basement 2, 3 or 4 and park in any open spot: they are numbered, but you can use whichever you like.",
     "wifiNote": "",
     "tip": "At check-out, leave the cards in the locker."
    }
@@ -422,7 +424,7 @@ window.SPACIO_STD_SEED = [
   "match": [
    "z10brunelo705"
   ],
-  "sig": "v1",
+  "sig": "v2",
   "std": {
    "es": {
     "arrivalIntro": "Tu espacio está en 2A Avenida 07-11, Edificio Brunelo, Zona 10, Ciudad de Guatemala, apartamento 705.",
@@ -430,9 +432,10 @@ window.SPACIO_STD_SEED = [
      "Al llegar, estaciónate un momento frente al edificio y pasa a la recepción principal.",
      "Presenta la identificación de cada persona registrada en la reserva para validar tu acceso.",
      "Recoge las tarjetas de acceso en el buzón asignado.",
-     "Con las tarjetas, dirígete al parqueo y sube a tu apartamento; consérvalas durante toda tu estancia."
+     "Con las tarjetas, entra al parqueo, baja al sótano 2, 3 o 4 y estaciónate en cualquier espacio libre.",
+     "Sube a tu apartamento y conserva las tarjetas durante toda tu estancia."
     ],
-    "parking": "Tienes un espacio de parqueo en el segundo sótano; estaciónate donde veas un espacio con luz verde.",
+    "parking": "Tienes un espacio de parqueo incluido. Baja al sótano 2, 3 o 4 y estaciónate en cualquier espacio libre: están numerados, pero puedes usar el que quieras.",
     "wifiNote": "",
     "tip": "Al hacer check-out, deja las tarjetas en el locker."
    },
@@ -442,9 +445,10 @@ window.SPACIO_STD_SEED = [
      "On arrival, park briefly in front of the building and go to the main reception.",
      "Show the ID of everyone listed on the reservation so they can validate your access.",
      "Pick up the access cards from your assigned mailbox.",
-     "With the cards, head to the parking and go up to your apartment; keep them with you throughout your stay."
+     "With the cards, enter the parking, go down to basement 2, 3 or 4 and park in any open spot.",
+     "Go up to your apartment and keep the cards with you throughout your stay."
     ],
-    "parking": "You have one parking spot in the second basement; park wherever you see a space with a green light.",
+    "parking": "One parking space is included. Go down to basement 2, 3 or 4 and park in any open spot: they are numbered, but you can use whichever you like.",
     "wifiNote": "",
     "tip": "At check-out, leave the cards in the locker."
    }
@@ -454,7 +458,7 @@ window.SPACIO_STD_SEED = [
   "match": [
    "z10brunelo905"
   ],
-  "sig": "v1",
+  "sig": "v2",
   "std": {
    "es": {
     "arrivalIntro": "Tu espacio está en 2A Avenida 07-11, Edificio Brunelo, Zona 10, Ciudad de Guatemala, apartamento 905.",
@@ -462,9 +466,10 @@ window.SPACIO_STD_SEED = [
      "Al llegar, estaciónate un momento frente al edificio y pasa a la recepción principal.",
      "Presenta la identificación de cada persona registrada en la reserva para validar tu acceso.",
      "Recoge las tarjetas de acceso en el buzón asignado.",
-     "Con las tarjetas, dirígete al parqueo y sube a tu apartamento; consérvalas durante toda tu estancia."
+     "Con las tarjetas, entra al parqueo, baja al sótano 2, 3 o 4 y estaciónate en cualquier espacio libre.",
+     "Sube a tu apartamento y conserva las tarjetas durante toda tu estancia."
     ],
-    "parking": "Tienes un espacio de parqueo en el segundo sótano; estaciónate donde veas un espacio con luz verde.",
+    "parking": "Tienes un espacio de parqueo incluido. Baja al sótano 2, 3 o 4 y estaciónate en cualquier espacio libre: están numerados, pero puedes usar el que quieras.",
     "wifiNote": "",
     "tip": "Al hacer check-out, deja las tarjetas en el locker."
    },
@@ -474,9 +479,10 @@ window.SPACIO_STD_SEED = [
      "On arrival, park briefly in front of the building and go to the main reception.",
      "Show the ID of everyone listed on the reservation so they can validate your access.",
      "Pick up the access cards from your assigned mailbox.",
-     "With the cards, head to the parking and go up to your apartment; keep them with you throughout your stay."
+     "With the cards, enter the parking, go down to basement 2, 3 or 4 and park in any open spot.",
+     "Go up to your apartment and keep the cards with you throughout your stay."
     ],
-    "parking": "You have one parking spot in the second basement; park wherever you see a space with a green light.",
+    "parking": "One parking space is included. Go down to basement 2, 3 or 4 and park in any open spot: they are numbered, but you can use whichever you like.",
     "wifiNote": "",
     "tip": "At check-out, leave the cards in the locker."
    }

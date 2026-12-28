@@ -48,7 +48,7 @@ const CHECKIN_BUILDINGS = {
     maps: "https://maps.app.goo.gl/S6XC59Eq4jzp2SC1A", waze: "https://waze.com/ul/h9fxeh74dy",
     lock: "smart-code",
     arrival: "Estaciónate frente al edificio y dirígete a recepción con la identificación de todos los huéspedes. Recoge las tarjetas de acceso en el buzón.",
-    parking: { kind: "own", note: "1 espacio disponible en el 2º sótano, donde veas un espacio con luz verde.",
+    parking: { kind: "own", note: "1 espacio incluido. Baja al sótano 2, 3 o 4 y estaciónate en cualquier espacio libre: están numerados, pero puedes usar el que quieras.",
       extra: { kind: "pay-us", payUrl: "https://portfolio.spacioam.com/en/property/estacionamiento-edificio-brunelo-zona-10",
         note: "Puedes revisar disponibilidad y pagar un espacio adicional en línea." } },
     water: "El agua del ecofiltro está filtrada y es segura para beber.",

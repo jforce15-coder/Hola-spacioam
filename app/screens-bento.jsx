@@ -721,7 +721,7 @@ function ParqueoContent({ t, res }) {
     // antes se perdía y el huésped solo veía «Parqueo asignado» (Juan, 13-dic-2026: Modra 311, el parqueo 178 no salía).
     const detalle = pi.parkNote || (!pi.parkNumber && stdc && stdc.parking) || "";
     const note = yes
-      ? [(es ? "Parqueo asignado" : "Assigned parking") + (pi.parkNumber ? ` · ${pi.parkNumber}` : ""), detalle].filter(Boolean).join("\n")
+      ? [pi.parkNumber ? (es ? "Parqueo asignado" : "Assigned parking") + ` · ${pi.parkNumber}` : (es ? "Parqueo incluido" : "Parking included"), detalle].filter(Boolean).join("\n")
       : (pi.parkNote || pi.parkExtInfo || (stdc && stdc.parking)
          || (es ? "Este alojamiento no cuenta con parqueo propio." : "This property has no private parking."));
     return (

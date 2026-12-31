@@ -159,7 +159,7 @@ function DoneLightbox({ t, falla, onClose }) {
         </div>
         <p style={{ fontFamily: "var(--sans)", fontSize: 13, color: "var(--fg-muted,#6F6867)", lineHeight: 1.7, letterSpacing: "0.02em", margin: "10px 0 0" }}>
           {falla ? (falla.reserva ? t.regFallaBody : t.regDudaBody) : es ? "Ya tienes todo en Mi espacio: llegada, Wi\u2011Fi, parqueo y la guía de la casa."
-              : "Everything is in Mi espacio now: arrival, Wi\u2011Fi, parking and the house guide."}
+              : "Everything is in your space now: arrival, Wi\u2011Fi, parking and the house guide."}
         </p>
         {falla && !falla.reserva && (
           <div style={{ marginTop: 22 }}><Btn full disabled={falla.enviando} onClick={falla.reenviar}>{falla.enviando ? <><Spinner /> {t.regReenviando}</> : t.regReenviar}</Btn></div>

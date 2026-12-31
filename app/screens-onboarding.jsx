@@ -12,18 +12,20 @@ function LangScreen({ onPick }) {
       <div style={{ position: "absolute", top: -30, left: 0, right: 0, height: 320, opacity: 0.45, pointerEvents: "none" }}>
         <FlowLine variant={2} opacity={0.45} />
       </div>
-      <div style={{ position: "relative", zIndex: 2, padding: "44px 30px 0", textAlign: "center" }}>
+      <div className="lang-arriba" style={{ position: "relative", zIndex: 2, padding: "44px 30px 0", textAlign: "center" }}>
         <div className="reveal" style={{ display: "flex", justifyContent: "center" }}>
           <LogoMain width={216} />
         </div>
-        <p className="reveal" style={{ animationDelay: ".08s", fontFamily: C.serif, fontStyle: "normal", fontWeight: 400,
+        <p className="reveal lang-lema" style={{ animationDelay: ".08s", fontFamily: C.serif, fontStyle: "normal", fontWeight: 400,
           fontSize: 24, lineHeight: 1.34, color: C.negro, margin: "30px auto 0", maxWidth: 380, letterSpacing: "0", textWrap: "balance" }}>
           {T.es.slogan}
         </p>
       </div>
 
-      <div className="reveal" style={{ animationDelay: ".16s", position: "relative", zIndex: 2, margin: "34px clamp(18px,5vw,26px) 0" }}>
-        <div className="sp-imgwrap" style={{ position: "relative", height: "clamp(208px,30vh,262px)", borderRadius: "24px 24px 0 0",
+      <div className="reveal lang-tarjeta" style={{ animationDelay: ".16s", position: "relative", zIndex: 2, margin: "34px clamp(18px,5vw,26px) 0" }}>
+        {/* En pantallas bajas (iPhone SE con la barra de Safari) la foto se encoge para que «English» se vea sin bajar:
+            el huésped que no habla español no debe adivinar que hay otra opción abajo. Medidas en index.html (.lang-foto). */}
+        <div className="sp-imgwrap lang-foto" style={{ position: "relative", borderRadius: "24px 24px 0 0",
           overflow: "hidden", boxShadow: "0 6px 22px rgba(62,63,63,.08)" }}>
           <Foto src={IMG.weave} className="sp-img" />
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(62,63,63,.18), transparent 44%)" }} />

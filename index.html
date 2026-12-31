@@ -151,6 +151,11 @@ html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   .paso-acciones > .sp-btn:last-child{ flex:1; }
   .paso-acciones > div:not(.sp-btn){ display:none; }
 }
+/* Pantalla de idioma: las dos opciones a la vista sin bajar, también en un iPhone SE con la barra de Safari (svh). */
+.lang-foto{ height:clamp(84px, calc(100vh - 540px), 262px); height:clamp(84px, calc(100svh - 540px), 262px); }
+.lang-arriba{ padding-top:clamp(14px, 5.5vh, 44px)!important; padding-top:clamp(14px, 5.5svh, 44px)!important; }
+.lang-lema{ margin-top:clamp(16px, 3.6vh, 30px)!important; margin-top:clamp(16px, 3.6svh, 30px)!important; }
+.lang-tarjeta{ margin-top:clamp(18px, 4.2vh, 34px)!important; margin-top:clamp(18px, 4.2svh, 34px)!important; }
 button{ -webkit-tap-highlight-color:transparent; }
 @media (prefers-reduced-motion:reduce){ .reveal,.sp-float,.sp-ring{ animation:none!important; } .sp-btn:active{ transform:none; } }
 .sp-row,.sp-tile{ transition:transform .18s var(--ease), border-color .18s var(--ease), box-shadow .24s var(--ease); }
